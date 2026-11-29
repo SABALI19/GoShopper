@@ -30,9 +30,7 @@ import { clearOrderAttemptKey, getOrderAttemptKey } from "../../features/orders/
 import { darkColors, radius, spacing, typography } from "../../theme";
 
 const paymentMethods: { label: string; icon: IconName }[] = [
-  { label: "Credit/Debit Card", icon: "card" },
-  { label: "Bank Transfer", icon: "bank" },
-  { label: "Cash on Delivery", icon: "cash" },
+  { label: "Paystack secure checkout", icon: "card" },
 ];
 
 export default function CheckoutScreen() {
@@ -178,16 +176,16 @@ export default function CheckoutScreen() {
           </View>
 
           <Text style={[styles.sectionTitle, styles.paymentHeading]}>Payment Method</Text>
-          <Text style={styles.comingSoon}>Payment options are coming soon. Orders created now remain pending payment.</Text>
+          <Text style={styles.comingSoon}>You’ll complete payment securely with Paystack after confirming your order.</Text>
           <View style={styles.paymentOptions}>
             {paymentMethods.map((method) => (
-              <View key={method.label} accessibilityState={{ disabled: true }} style={[styles.paymentOption, styles.disabledOption]}>
+              <View key={method.label} accessibilityState={{ selected: true }} style={styles.paymentOption}>
                 <Icon color={darkColors.primary} name={method.icon} size={spacing.md} />
                 <View style={styles.paymentCopy}>
                   <Text style={styles.paymentLabel}>{method.label}</Text>
-                  <Text style={styles.paymentSubtitle}>Coming soon</Text>
+                  <Text style={styles.paymentSubtitle}>Your card details are entered on Paystack’s secure page.</Text>
                 </View>
-                <View style={styles.radio} />
+                <View style={[styles.radio, styles.radioSelected]} />
               </View>
             ))}
           </View>
@@ -305,7 +303,7 @@ const styles = StyleSheet.create({
   comingSoon: { ...typography.storeCaption, marginBottom: spacing.sm, color: darkColors.warning },
   paymentOptions: { gap: spacing.xxs },
   paymentOption: { minHeight: spacing.checkoutPaymentRowHeight, paddingHorizontal: spacing.md, flexDirection: "row", alignItems: "center", gap: spacing.sm, borderRadius: radius.sm, backgroundColor: darkColors.inputSurface },
-  disabledOption: { opacity: 0.72 },
+  radioSelected: { borderColor: darkColors.primary, backgroundColor: darkColors.primary },
   paymentCopy: { flex: 1 },
   paymentLabel: { ...typography.storeBody, color: darkColors.white },
   paymentSubtitle: { ...typography.storeCaption, color: darkColors.mutedText },

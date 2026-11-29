@@ -41,6 +41,14 @@ export default function SupermarketOrderDetailsScreen() {
   const [pickupIssueOpen, setPickupIssueOpen] = useState(false);
   const [pickupIssueReason, setPickupIssueReason] = useState("");
   const [pickupIssueBusy, setPickupIssueBusy] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  useEffect(() => {
+    const updateTime = () => setCurrentTime(Date.now());
+    updateTime();
+    const timer = setInterval(updateTime, 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const loadOrder = useCallback(async () => {
     if (!storeId || !orderId || !apiBaseUrl) {
@@ -192,7 +200,8 @@ export default function SupermarketOrderDetailsScreen() {
           <Text style={styles.parentLabel}>PARENT ORDER</Text>
           <Text style={styles.parentReference}>{order.parentOrderNumber}</Text>
           <Text style={styles.date}>Placed {formatDate(order.parentCreatedAt ?? order.createdAt)}</Text>
-          <View style={styles.statusRows}><SummaryRow label="Payment" value={humanize(order.paymentStatus)} /><SummaryRow label="Parent status" value={humanize(order.parentStatus ?? "pending_payment")} /></View>
+          <View style={styles.statusRows}><SummaryRow label="Payment" value={storePaymentLabel(order)} /><SummaryRow label="Parent status" value={humanize(order.parentStatus ?? "pending_payment")} /></View>
+          {order.paymentStatus !== "paid" && order.reservationExpiresAt ? <Text style={styles.date}>{order.reservationStatus === "released" || (currentTime > 0 && Date.parse(order.reservationExpiresAt) <= currentTime) ? "Expired, not paid" : `Awaiting payment, expires in ${Math.max(0, Math.ceil((Date.parse(order.reservationExpiresAt) - currentTime) / 60_000))} min`}</Text> : null}
         </View>
 
         <View style={styles.storeCard}>
@@ -288,6 +297,7 @@ function SummaryRow({ label, value, strong }: { label: string; value: string; st
 function formatNaira(amountKobo: number) { return `₦${(amountKobo / 100).toLocaleString("en-NG")}`; }
 function formatDate(value?: string) { if (!value) return "—"; const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }); }
 function humanize(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
+function storePaymentLabel(order: StoreOrder) { if (order.paymentStatus === "paid") return "Paid"; if (order.reservationStatus === "released" || (order.reservationExpiresAt && Date.parse(order.reservationExpiresAt) <= Date.now())) return "Expired, not paid"; if (order.paymentStatus === "needs_review") return "Needs review"; if (order.reservationExpiresAt) return `Awaiting payment, expires in ${Math.max(0, Math.ceil((Date.parse(order.reservationExpiresAt) - Date.now()) / 60_000))} min`; return "Awaiting payment"; }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: darkColors.background },

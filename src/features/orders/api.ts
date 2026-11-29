@@ -112,7 +112,9 @@ export type CustomerOrder = {
   serviceFeeKobo: number;
   totalKobo: number;
   multiStoreCheckoutMinimumKobo?: number;
-  paymentStatus?: "pending" | "paid" | "failed" | "refunded";
+  paymentStatus?: "pending" | "paid" | "failed" | "refunded" | "needs_review";
+  reservationStatus?: "held" | "released" | "consumed";
+  reservationExpiresAt?: string | null;
   status: string;
   cancellationReason?: string;
   customerAction?: CustomerAction;
@@ -122,6 +124,23 @@ export type CustomerOrder = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type CustomerPaymentStatus = {
+  orderReference: string;
+  orderStatus: string;
+  paymentStatus: "pending" | "paid" | "failed" | "refunded" | "needs_review";
+  reservationStatus: string;
+  reservationExpiresAt: string;
+  payment: { reference: string; status: "initializing" | "initialized" | "failed" | "abandoned" | "expired" | "succeeded" | "needs_refund"; simulated: boolean } | null;
+};
+
+export async function initializeCustomerPayment(token: string, orderReference: string) {
+  return apiRequest<{ authorizationUrl: string; reference: string }>(`/api/orders/${encodeURIComponent(orderReference)}/payments/initialize`, { token, method: "POST", body: {} });
+}
+
+export async function fetchCustomerPaymentStatus(token: string, orderReference: string) {
+  return apiRequest<CustomerPaymentStatus>(`/api/orders/${encodeURIComponent(orderReference)}/payment-status`, { token });
+}
 
 export type OrderRequest = {
   items: CheckoutItemInput[];

@@ -176,7 +176,7 @@ export default function OrdersScreen() {
                 <View style={styles.orderDetails}>
                   <Text numberOfLines={1} style={styles.storeName}>{order.subOrders.map((item) => item.storeName).join(", ") || "Go-Shopper Order"}</Text>
                   <Text style={styles.orderReference}>{formatDate(order.createdAt)} · {order.orderNumber}</Text>
-                  <Text style={styles.orderReference}>{order.subOrders.length} supermarket{subOrderPlural(order.subOrders.length)} · {humanize(order.paymentStatus ?? "pending")}</Text>
+                  <Text style={styles.orderReference}>{order.subOrders.length} supermarket{subOrderPlural(order.subOrders.length)} · {paymentLabel(order)}</Text>
                 </View>
                 <Text style={styles.orderAmount}>{formatNaira(order.totalKobo)}</Text>
               </View>
@@ -238,6 +238,13 @@ function statusTextStyle(status: string) {
   return styles.pendingText;
 }
 function humanize(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
+
+function paymentLabel(order: CustomerOrder) {
+  if (order.paymentStatus === "needs_review") return "Needs review";
+  if (order.paymentStatus === "paid") return "Paid";
+  if (order.reservationStatus === "released" || (order.reservationExpiresAt && Date.parse(order.reservationExpiresAt) <= Date.now())) return "Expired, not paid";
+  return "Awaiting payment";
+}
 function formatDate(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-NG", { year: "numeric", month: "short", day: "numeric" }); }
 function formatNaira(amountKobo: number) { return `₦${(amountKobo / 100).toLocaleString("en-NG")}`; }
 function subOrderPlural(count: number) { return count === 1 ? "" : "s"; }

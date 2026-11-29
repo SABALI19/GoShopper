@@ -109,7 +109,7 @@ export default function SupermarketOrdersScreen() {
         <View style={styles.orderHead}><Text numberOfLines={1} style={styles.orderReference}>{order.subOrderNumber}</Text><Text style={styles.amount}>{formatNaira(order.totalKobo)}</Text></View>
         <Text style={styles.parentReference}>Parent order {order.parentOrderNumber}</Text>
         <View style={styles.metadata}><Text style={styles.metaText}>{order.items?.length ?? 0} item{order.items?.length === 1 ? "" : "s"}</Text><Text style={styles.metaText}>{formatNaira(order.merchandiseSubtotalKobo)} merchandise</Text></View>
-        <View style={styles.orderFoot}><Text style={order.status === "pending_payment" ? styles.paymentPending : order.paymentStatus === "paid" ? styles.paymentPaid : styles.paymentPending}>{order.status === "pending_payment" ? "Pending payment" : order.paymentStatus === "paid" ? "Paid" : "Awaiting verified payment"}</Text><Text style={styles.status}>{humanize(order.status)} · {formatDate(order.createdAt)}</Text></View>
+        <View style={styles.orderFoot}><Text style={order.paymentStatus === "paid" ? styles.paymentPaid : styles.paymentPending}>{storePaymentLabel(order)}</Text><Text style={styles.status}>{humanize(order.status)} · {formatDate(order.createdAt)}</Text></View>
       </Pressable>)}
 
       {canLoadMore && !loading && !error ? <Pressable accessibilityRole="button" disabled={loadingMore} onPress={() => void loadOrders(page + 1, true)} style={styles.loadMore}>{loadingMore ? <ActivityIndicator color={darkColors.primary} /> : <Text style={styles.loadMoreText}>Load more orders</Text>}</Pressable> : null}
@@ -120,6 +120,13 @@ export default function SupermarketOrdersScreen() {
 function formatNaira(amountKobo: number) { return `₦${(amountKobo / 100).toLocaleString("en-NG")}`; }
 function formatDate(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }); }
 function humanize(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
+function storePaymentLabel(order: StoreOrder) {
+  if (order.paymentStatus === "paid") return "Paid";
+  if (order.reservationStatus === "released" || (order.reservationExpiresAt && Date.parse(order.reservationExpiresAt) <= Date.now())) return "Expired, not paid";
+  if (order.paymentStatus === "needs_review") return "Needs review";
+  if (order.reservationExpiresAt) return `Awaiting payment, expires in ${Math.max(0, Math.ceil((Date.parse(order.reservationExpiresAt) - Date.now()) / 60_000))} min`;
+  return "Awaiting payment";
+}
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: darkColors.background },

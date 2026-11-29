@@ -37,6 +37,7 @@ export type AdminRider = { id: string; firstName: string; lastName: string; emai
 export type AdminApplication = { id: string; reference: string; type: "supermarket" | "rider"; status: string; data: Record<string, string | string[]>; feedback: string; reviewerNotes: string; history: { status: string; message: string; createdAt: string }[]; createdAt: string };
 export type AdminApplicationAudit = { actorUserId: string; action: string; reason: string; metadata: Record<string, unknown>; createdAt: string };
 export type AdminDelivery = { id: string; parentOrderNumber: string; subOrderNumber: string; storeId: string; storeName: string; status: string; assignedAt?: string | null; arrivedAt?: string | null; pickedUpAt?: string | null; dispatchedAt?: string | null; deliveredAt?: string | null; failedAt?: string | null; failureReason?: string; deliveryNotes?: string; proofVerifiedAt?: string | null; rider?: { firstName: string; lastName: string; phone: string; vehicleType?: string; approvalStatus?: string; isOnline?: boolean; isSuspended?: boolean } | null; destination?: { fullName: string; address: string; phone: string }; assignmentHistory?: { rider: { firstName: string; lastName: string; phone: string } | null; action: string; reason?: string; createdAt: string }[]; history?: { actorRole: string; action: string; fromStatus: string; toStatus: string; reason?: string; createdAt: string }[] };
+export type AdminPaymentTransaction = { reference: string; orderReference: string; orderId?: string; amountKobo: number; currency: string; status: string; simulated: boolean; createdAt: string; updatedAt: string; initializedAt?: string | null; failedAt?: string | null; statusCheckedAt?: string | null; expiresAt?: string | null };
 
 export async function fetchAdminSummary(token: string) { return apiRequest<{ summary: AdminSummary; recentActivity: AdminActivity[] }>("/api/admin/dashboard/summary", { token }); }
 export async function fetchAdminStores(token: string, filters: { q?: string; approvalStatus?: string; status?: string; page?: number }) {
@@ -60,6 +61,11 @@ export async function fetchAdminOrders(token: string, filters: { q?: string; pay
   return apiRequest<{ orders: AdminOrder[]; page: number; limit: number; total: number }>(`/api/admin/orders?${query}`, { token });
 }
 export async function fetchAdminOrder(token: string, orderId: string) { return (await apiRequest<{ order: AdminOrder }>(`/api/admin/orders/${encodeURIComponent(orderId)}`, { token })).order; }
+export async function fetchAdminPaymentTransactions(token: string, filters: { page?: number; limit?: number; status?: string; needs_refund?: boolean; q?: string } = {}) {
+  const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== undefined && value !== "").map(([key, value]) => [key, String(value)]));
+  return apiRequest<{ transactions: AdminPaymentTransaction[]; page: number; limit: number; total: number }>(`/api/admin/payments?${query}`, { token });
+}
+export async function fetchAdminPaymentTransaction(token: string, reference: string) { return (await apiRequest<{ transaction: AdminPaymentTransaction }>(`/api/admin/payments/${encodeURIComponent(reference)}`, { token })).transaction; }
 export async function fetchPlatformSettings(token: string) { return (await apiRequest<{ settings: PlatformSettings }>("/api/admin/settings", { token })).settings; }
 export async function updatePlatformSettings(token: string, settings: Pick<PlatformSettings, "multiStoreCheckoutMinimumKobo" | "deliveryFeeKobo" | "serviceFeeKobo">) {
   return (await apiRequest<{ settings: PlatformSettings }>("/api/admin/settings", { token, method: "PUT", body: settings })).settings;
