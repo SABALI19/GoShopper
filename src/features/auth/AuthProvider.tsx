@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Platform } from "react-native";
 import { apiBaseUrl } from "../api/client";
 import { queryClient } from "../api/queryClient";
 
@@ -10,7 +11,27 @@ const ACCESS_KEY = "gs_access_v1";
 const REFRESH_KEY = "gs_refresh_v1";
 let refreshPromise: Promise<string | null> | null = null;
 let accessToken: string | null = null;
+let webRefreshToken: string | null = null;
 let clearSessionState: (() => void) | null = null;
+
+async function readCredential(key: string) {
+  if (Platform.OS === "web") return key === REFRESH_KEY ? webRefreshToken : null;
+  return SecureStore.getItemAsync(key);
+}
+async function writeCredential(key: string, value: string) {
+  if (Platform.OS === "web") {
+    if (key === REFRESH_KEY) webRefreshToken = value;
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+async function deleteCredential(key: string) {
+  if (Platform.OS === "web") {
+    if (key === REFRESH_KEY) webRefreshToken = null;
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
 
 async function request<T>(path: string, method = "GET", body?: unknown, token?: string | null): Promise<T> {
   if (!apiBaseUrl) throw new Error("The Go-Shopper API URL is not configured.");
@@ -19,11 +40,11 @@ async function request<T>(path: string, method = "GET", body?: unknown, token?: 
   if (!response.ok) { const error = new Error(payload?.error?.message || `Request failed (${response.status})`) as Error & { status?: number; payload?: unknown }; error.status = response.status; error.payload = payload; throw error; }
   return payload as T;
 }
-async function saveTokens(result: { accessToken: string; refreshToken: string }) { accessToken = result.accessToken; await SecureStore.setItemAsync(ACCESS_KEY, result.accessToken); await SecureStore.setItemAsync(REFRESH_KEY, result.refreshToken); }
+async function saveTokens(result: { accessToken: string; refreshToken: string }) { accessToken = result.accessToken; await writeCredential(ACCESS_KEY, result.accessToken); await writeCredential(REFRESH_KEY, result.refreshToken); }
 function tokenIsFresh(token: string | null) { try { const payload = JSON.parse(atob(token!.split(".")[1])); return payload.exp * 1000 > Date.now() + 30_000; } catch { return false; } }
 export async function refreshMobileSession() {
   if (refreshPromise) return refreshPromise;
-  refreshPromise = (async () => { try { const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY); if (!refreshToken) { accessToken = null; await SecureStore.deleteItemAsync(ACCESS_KEY); clearSessionState?.(); return null; } const result = await request<{ accessToken: string; refreshToken: string; user: AppUser }>("/refresh", "POST", { refreshToken }); await saveTokens(result); return result.accessToken; } catch { accessToken = null; await SecureStore.deleteItemAsync(ACCESS_KEY); await SecureStore.deleteItemAsync(REFRESH_KEY); clearSessionState?.(); return null; } finally { refreshPromise = null; } })();
+  refreshPromise = (async () => { try { const refreshToken = await readCredential(REFRESH_KEY); if (!refreshToken) { accessToken = null; await deleteCredential(ACCESS_KEY); clearSessionState?.(); return null; } const result = await request<{ accessToken: string; refreshToken: string; user: AppUser }>("/refresh", "POST", { refreshToken }); await saveTokens(result); return result.accessToken; } catch { accessToken = null; await deleteCredential(ACCESS_KEY); await deleteCredential(REFRESH_KEY); clearSessionState?.(); return null; } finally { refreshPromise = null; } })();
   return refreshPromise;
 }
 
@@ -36,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const getToken = useCallback(async () => tokenIsFresh(accessToken) ? accessToken : await refresh(), [refresh]);
   const refreshUser = useCallback(async () => { const token = await getToken(); if (!token) return null; const result = await request<{ user: AppUser }>("/me", "GET", undefined, token); setUser(result.user); return result.user; }, [getToken]);
   const updateAvatar = useCallback((avatarUrl: string) => setUser((current) => current ? { ...current, avatarUrl } : null), []);
-  useEffect(() => { void (async () => { accessToken = await SecureStore.getItemAsync(ACCESS_KEY); if (!accessToken) await refresh(); else { try { await refreshUser(); } catch { await refresh(); } } setLoaded(true); })(); }, [refresh, refreshUser]);
+  useEffect(() => { void (async () => { accessToken = await readCredential(ACCESS_KEY); if (!accessToken) await refresh(); else { try { await refreshUser(); } catch { await refresh(); } } setLoaded(true); })(); }, [refresh, refreshUser]);
   const signIn = useCallback(async (identifier: string, password: string) => { const result = await request<{ accessToken: string; refreshToken: string; user: AppUser }>("/login", "POST", { identifier, password }); await saveTokens(result); setUser(result.user); }, []);
   const register = useCallback(async (data: Record<string, string>) => {
     const { role = "customer", ...registration } = data;
@@ -48,8 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const forgotPassword = useCallback(async (email: string) => { await request("/password/forgot", "POST", { email }); }, []);
   const resetPassword = useCallback(async (token: string, password: string) => { await request("/password/reset", "POST", { token, password }); }, []);
-  const signOut = useCallback(async () => { try { const token = await getToken(); if (token) await request("/logout", "POST", {}, token); } finally { accessToken = null; setUser(null); await SecureStore.deleteItemAsync(ACCESS_KEY); await SecureStore.deleteItemAsync(REFRESH_KEY); queryClient.clear(); } }, [getToken]);
-  const signOutAll = useCallback(async () => { try { const token = await getToken(); if (token) await request("/logout-all", "POST", {}, token); } finally { accessToken = null; setUser(null); await SecureStore.deleteItemAsync(ACCESS_KEY); await SecureStore.deleteItemAsync(REFRESH_KEY); queryClient.clear(); } }, [getToken]);
+  const signOut = useCallback(async () => { try { const token = await getToken(); if (token) await request("/logout", "POST", {}, token); } finally { accessToken = null; setUser(null); await deleteCredential(ACCESS_KEY); await deleteCredential(REFRESH_KEY); queryClient.clear(); } }, [getToken]);
+  const signOutAll = useCallback(async () => { try { const token = await getToken(); if (token) await request("/logout-all", "POST", {}, token); } finally { accessToken = null; setUser(null); await deleteCredential(ACCESS_KEY); await deleteCredential(REFRESH_KEY); queryClient.clear(); } }, [getToken]);
   const updateUser = useCallback(async (data: { firstName: string; lastName: string }) => { const token = await getToken(); if (!token) throw new Error("Sign in again."); const result = await request<{ user: AppUser }>("/me", "PATCH", data, token); setUser(result.user); }, [getToken]);
   const value = useMemo(() => ({ isLoaded, isSignedIn: Boolean(user), user, getToken, signIn, register, forgotPassword, resetPassword, signOut, signOutAll, updateUser, updateAvatar, refreshUser }), [forgotPassword, getToken, isLoaded, refreshUser, register, resetPassword, signIn, signOut, signOutAll, updateAvatar, updateUser, user]);
   return <Context.Provider value={value}>{children}</Context.Provider>;

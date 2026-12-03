@@ -1,6 +1,14 @@
 import { File, UploadType } from "expo-file-system";
+import { Platform } from "react-native";
 
-export const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
+const configuredApiBaseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
+const isLocalWeb = Platform.OS === "web"
+  && typeof window !== "undefined"
+  && ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
+// Local Expo Web should use the local Express API even when the shared Expo
+// environment is configured with the deployed API for native and production.
+export const apiBaseUrl = isLocalWeb ? "http://localhost:4000" : configuredApiBaseUrl;
 
 export type ApiError = Error & { status?: number; code?: string; payload?: unknown };
 

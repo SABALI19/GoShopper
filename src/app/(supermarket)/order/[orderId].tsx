@@ -41,15 +41,6 @@ export default function SupermarketOrderDetailsScreen() {
   const [pickupIssueOpen, setPickupIssueOpen] = useState(false);
   const [pickupIssueReason, setPickupIssueReason] = useState("");
   const [pickupIssueBusy, setPickupIssueBusy] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-
-  useEffect(() => {
-    const updateTime = () => setCurrentTime(Date.now());
-    updateTime();
-    const timer = setInterval(updateTime, 60_000);
-    return () => clearInterval(timer);
-  }, []);
-
   const loadOrder = useCallback(async () => {
     if (!storeId || !orderId || !apiBaseUrl) {
       setError(!storeId || !orderId ? "The store or order reference is missing." : "The Go-Shopper API URL is not configured.");
@@ -200,8 +191,7 @@ export default function SupermarketOrderDetailsScreen() {
           <Text style={styles.parentLabel}>PARENT ORDER</Text>
           <Text style={styles.parentReference}>{order.parentOrderNumber}</Text>
           <Text style={styles.date}>Placed {formatDate(order.parentCreatedAt ?? order.createdAt)}</Text>
-          <View style={styles.statusRows}><SummaryRow label="Payment" value={storePaymentLabel(order)} /><SummaryRow label="Parent status" value={humanize(order.parentStatus ?? "pending_payment")} /></View>
-          {order.paymentStatus !== "paid" && order.reservationExpiresAt ? <Text style={styles.date}>{order.reservationStatus === "released" || (currentTime > 0 && Date.parse(order.reservationExpiresAt) <= currentTime) ? "Expired, not paid" : `Awaiting payment, expires in ${Math.max(0, Math.ceil((Date.parse(order.reservationExpiresAt) - currentTime) / 60_000))} min`}</Text> : null}
+          <View style={styles.statusRows}><SummaryRow label="Payment" value={storePaymentLabel(order)} /><SummaryRow label="Parent status" value={humanize(order.parentStatus ?? "unknown")} /></View>
         </View>
 
         <View style={styles.storeCard}>
@@ -259,7 +249,7 @@ export default function SupermarketOrderDetailsScreen() {
           {order.deliveryProgress.pickedUpAt ? <Text style={styles.infoText}>Picked up by {[order.deliveryProgress.rider?.firstName, order.deliveryProgress.rider?.lastName].filter(Boolean).join(" ") || "assigned rider"} · {formatDate(order.deliveryProgress.pickedUpAt)}</Text> : null}
           {order.deliveryProgress.failureReason ? <Text style={styles.unavailable}>Delivery issue: {order.deliveryProgress.failureReason}</Text> : null}
         </View> : null}
-        {!paymentIsVerified ? <View style={styles.paymentNotice}><Text style={styles.paymentTitle}>Pending payment</Text><Text style={styles.paymentCopy}>Fulfilment actions unlock only after payment is verified by the server. Do not pack or dispatch this order yet.</Text></View> : null}
+        {!paymentIsVerified ? <View style={styles.paymentNotice}><Text style={styles.paymentTitle}>Payment needs review</Text><Text style={styles.paymentCopy}>This store view only includes paid orders. Refresh or contact support if the payment status looks incorrect.</Text></View> : null}
         {paymentIsVerified && nextAction ? <Button title={nextAction.label} onPress={() => void updateStatus(nextAction.status)} loading={saving} /> : null}
         {paymentIsVerified && order.status === "ready_for_dispatch" && order.deliveryProgress ? <>
           {pickupCode ? <Button title="Pickup code" onPress={() => setPickupSheetOpen(true)} /> : order.deliveryProgress.assigned ? <Button title="Generate pickup code" onPress={() => void generatePickupCode()} loading={pickupCodeBusy} /> : <Text style={styles.terminalNotice}>The pickup code was generated when this order became ready. If this screen was closed, regenerate it after a rider is assigned.</Text>}
@@ -297,7 +287,7 @@ function SummaryRow({ label, value, strong }: { label: string; value: string; st
 function formatNaira(amountKobo: number) { return `₦${(amountKobo / 100).toLocaleString("en-NG")}`; }
 function formatDate(value?: string) { if (!value) return "—"; const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }); }
 function humanize(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
-function storePaymentLabel(order: StoreOrder) { if (order.paymentStatus === "paid") return "Paid"; if (order.reservationStatus === "released" || (order.reservationExpiresAt && Date.parse(order.reservationExpiresAt) <= Date.now())) return "Expired, not paid"; if (order.paymentStatus === "needs_review") return "Needs review"; if (order.reservationExpiresAt) return `Awaiting payment, expires in ${Math.max(0, Math.ceil((Date.parse(order.reservationExpiresAt) - Date.now()) / 60_000))} min`; return "Awaiting payment"; }
+function storePaymentLabel(order: StoreOrder) { if (order.paymentStatus === "paid") return "Paid"; if (order.paymentStatus === "needs_review") return "Needs review"; return "Payment not confirmed"; }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: darkColors.background },

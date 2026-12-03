@@ -14,7 +14,6 @@ import { darkColors, radius, spacing, typography } from "../../../theme";
 
 const filters = [
   { label: "All", status: "all" },
-  { label: "Pending payment", status: "pending_payment" },
   { label: "Awaiting", status: "pending_fulfilment" },
   { label: "Accepted", status: "accepted" },
   { label: "Preparing", status: "preparing" },
@@ -122,10 +121,8 @@ function formatDate(value: string) { const date = new Date(value); return Number
 function humanize(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
 function storePaymentLabel(order: StoreOrder) {
   if (order.paymentStatus === "paid") return "Paid";
-  if (order.reservationStatus === "released" || (order.reservationExpiresAt && Date.parse(order.reservationExpiresAt) <= Date.now())) return "Expired, not paid";
   if (order.paymentStatus === "needs_review") return "Needs review";
-  if (order.reservationExpiresAt) return `Awaiting payment, expires in ${Math.max(0, Math.ceil((Date.parse(order.reservationExpiresAt) - Date.now()) / 60_000))} min`;
-  return "Awaiting payment";
+  return "Payment not confirmed";
 }
 
 const styles = StyleSheet.create({
