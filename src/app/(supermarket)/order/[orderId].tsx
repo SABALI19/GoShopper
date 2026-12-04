@@ -9,7 +9,8 @@ import { Icon } from "../../../components/ui/Icon";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { BottomSheet } from "../../../components/ui/WorkflowComponents";
 import { apiBaseUrl } from "../../../features/api/client";
-import { apiMessage, fetchStoreOrder, regenerateStorePickupCode, reportStoreCannotFulfil, reportStoreItemUnavailable, reportStorePickupIssue, updateStoreOrderStatus, type StoreOrder } from "../../../features/supermarket/api";
+import { apiMessage, fetchStoreOrder, markStoreNotificationsViewed, regenerateStorePickupCode, reportStoreCannotFulfil, reportStoreItemUnavailable, reportStorePickupIssue, updateStoreOrderStatus, type StoreOrder } from "../../../features/supermarket/api";
+import { useSupermarketStore } from "../../../features/supermarket/store";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 import QRCode from "react-native-qrcode-svg";
 
@@ -23,6 +24,7 @@ export default function SupermarketOrderDetailsScreen() {
   const router = useRouter();
   const { getToken } = useAuth();
   const params = useLocalSearchParams<{ storeId?: string; orderId?: string }>();
+  const setUnreadOrderCount = useSupermarketStore((state) => state.setUnreadOrderCount);
   const storeId = Array.isArray(params.storeId) ? params.storeId[0] : params.storeId;
   const orderId = Array.isArray(params.orderId) ? params.orderId[0] : params.orderId;
   const [order, setOrder] = useState<StoreOrder | null>(null);
@@ -65,6 +67,22 @@ export default function SupermarketOrderDetailsScreen() {
     void Promise.resolve().then(() => { if (active) void loadOrder(); });
     return () => { active = false; };
   }, [loadOrder]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        if (!orderId) return;
+        const result = await markStoreNotificationsViewed(token, { subOrderNumbers: [orderId] });
+        if (active) setUnreadOrderCount(result.activeNotificationsCount);
+      } catch {
+        // Keep the last known badge count if the read request fails.
+      }
+    })();
+    return () => { active = false; };
+  }, [getToken, setUnreadOrderCount]);
 
   const nextAction = useMemo(() => order ? nextStatusByCurrent[order.status] : undefined, [order]);
   const paymentIsVerified = order?.paymentStatus === "paid";

@@ -1,5 +1,5 @@
 import { useAuth } from "@/features/auth/AuthProvider";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -8,7 +8,7 @@ import { Button } from "../../../components/ui/Button";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { StoreSelector } from "../../../components/supermarket/StoreSelector";
-import { apiMessage, fetchManagedStores, fetchStoreOrders, type StoreOrder } from "../../../features/supermarket/api";
+import { apiMessage, dismissStoreNotification, fetchManagedStores, fetchStoreNotifications, fetchStoreOrders, markStoreNotificationsViewed, type StoreNotification, type StoreOrder } from "../../../features/supermarket/api";
 import { useSupermarketStore } from "../../../features/supermarket/store";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 
@@ -30,14 +30,17 @@ export default function SupermarketOrdersScreen() {
   const stores = useSupermarketStore((state) => state.stores);
   const selectedStoreId = useSupermarketStore((state) => state.selectedStoreId);
   const setStores = useSupermarketStore((state) => state.setStores);
+  const setUnreadOrderCount = useSupermarketStore((state) => state.setUnreadOrderCount);
   const [selectedFilter, setSelectedFilter] = useState("all");
   const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [notifications, setNotifications] = useState<StoreNotification[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [storesLoading, setStoresLoading] = useState(stores.length === 0);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const [dismissingNotificationId, setDismissingNotificationId] = useState<string | null>(null);
 
   const loadStores = useCallback(async () => {
     setStoresLoading(true);
@@ -81,6 +84,42 @@ export default function SupermarketOrdersScreen() {
       void Promise.resolve().then(() => void loadOrders());
     }
   }, [loadOrders, selectedStoreId, stores]);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const result = await fetchStoreNotifications(token);
+        if (!active) return;
+        setNotifications(result.notifications);
+        const viewed = await markStoreNotificationsViewed(token, { notificationIds: result.notifications.map((notification) => notification.id) });
+        if (active) {
+          setNotifications((current) => current.map((notification) => ({ ...notification, viewed: true })));
+          setUnreadOrderCount(viewed.activeNotificationsCount);
+        }
+      } catch {
+        // Keep the last known notification list and badge if the request fails.
+      }
+    })();
+    return () => { active = false; };
+  }, [getToken, setUnreadOrderCount]));
+
+  const dismissNotification = async (notificationId: string) => {
+    setDismissingNotificationId(notificationId);
+    setError("");
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Your session could not be verified. Sign in again.");
+      const result = await dismissStoreNotification(token, notificationId);
+      setNotifications((current) => current.filter((notification) => notification.id !== notificationId));
+      setUnreadOrderCount(result.activeNotificationsCount);
+    } catch (dismissError) {
+      setError(apiMessage(dismissError));
+    } finally {
+      setDismissingNotificationId(null);
+    }
+  };
 
   const canLoadMore = page * pageSize < total;
 
@@ -90,6 +129,19 @@ export default function SupermarketOrdersScreen() {
       <Text style={styles.title}>Store Orders</Text>
       <Text style={styles.subtitle}>Orders and fulfilment for the selected store.</Text>
       <StoreSelector />
+
+      {notifications.length ? <View style={styles.notificationList}>
+        <Text style={styles.notificationHeading}>Order notifications</Text>
+        {notifications.map((notification) => <View key={notification.id} style={styles.notificationCard}>
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/(supermarket)/order/[orderId]", params: { storeId: notification.storeId, orderId: notification.subOrderNumber } })} style={styles.notificationLink}>
+            <Text style={styles.notificationTitle}>New paid order</Text>
+            <Text style={styles.notificationText}>{notification.subOrderNumber} · {notification.storeId}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Dismiss ${notification.subOrderNumber} notification`} disabled={dismissingNotificationId === notification.id} onPress={() => void dismissNotification(notification.id)} style={styles.dismissButton}>
+            <Text style={styles.dismissText}>{dismissingNotificationId === notification.id ? "…" : "Dismiss"}</Text>
+          </Pressable>
+        </View>)}
+      </View> : null}
 
       {storesLoading && !stores.length ? <View style={styles.state}><ActivityIndicator color={darkColors.primary} /><Text style={styles.stateText}>Loading your stores…</Text></View> : null}
       {!storesLoading && !error && !stores.length ? <EmptyState icon="store" title="No stores found" description="This supermarket account does not have a store assigned yet." /> : null}
@@ -130,6 +182,14 @@ const styles = StyleSheet.create({
   page: { paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.xl },
   title: { ...typography.orderTitle, color: darkColors.white },
   subtitle: { ...typography.storeBody, marginTop: spacing.xxs, marginBottom: spacing.md, color: darkColors.mutedText },
+  notificationList: { gap: spacing.xs, marginBottom: spacing.md },
+  notificationHeading: { ...typography.storeBody, color: darkColors.white },
+  notificationCard: { flexDirection: "row", alignItems: "center", gap: spacing.xs, padding: spacing.sm, borderRadius: radius.md, backgroundColor: darkColors.storeSurface },
+  notificationLink: { flex: 1, gap: spacing.xxs },
+  notificationTitle: { ...typography.storeBody, color: darkColors.white },
+  notificationText: { ...typography.storeCaption, color: darkColors.mutedText },
+  dismissButton: { minHeight: spacing.xl, justifyContent: "center", paddingHorizontal: spacing.sm, borderRadius: radius.round, backgroundColor: darkColors.background },
+  dismissText: { ...typography.storeCaption, color: darkColors.primary },
   filterRow: { gap: spacing.xs, paddingBottom: spacing.md },
   filter: { minHeight: spacing.xl, paddingHorizontal: spacing.sm, alignItems: "center", justifyContent: "center", borderRadius: radius.round, backgroundColor: darkColors.storeSurface },
   filterSelected: { backgroundColor: darkColors.primary },

@@ -36,6 +36,7 @@ export type ManagedProduct = {
 
 export type DashboardSummary = {
   totalOrders: number;
+  newOrdersCount: number;
   unreadNotificationsCount: number;
   awaitingFulfilmentOrders: number;
   preparingOrders: number;
@@ -45,6 +46,15 @@ export type DashboardSummary = {
   cancelledOrders: number;
   unableToFulfilOrders: number;
   customerActionRequiredOrders: number;
+};
+
+export type StoreNotification = {
+  id: string;
+  storeId: string;
+  subOrderNumber: string;
+  type: "new_paid_order";
+  created_at: string;
+  viewed: boolean;
 };
 
 export type StoreRecentOrder = {
@@ -108,6 +118,22 @@ export async function fetchManagedStores(token: string) {
 export async function fetchDashboardSummary(token: string, storeId: string) {
   return apiRequest<{ store: ManagedStore; summary: DashboardSummary; recentOrders: StoreRecentOrder[] }>(
     `/api/stores/${encodeURIComponent(storeId)}/dashboard/summary`, { token },
+  );
+}
+
+export async function fetchStoreNotifications(token: string) {
+  return apiRequest<{ notifications: StoreNotification[] }>("/api/stores/mine/notifications", { token });
+}
+
+export async function markStoreNotificationsViewed(token: string, input: { notificationIds?: string[]; subOrderNumbers?: string[] }) {
+  return apiRequest<{ updatedCount: number; activeNotificationsCount: number }>(
+    "/api/stores/mine/notifications/viewed", { token, method: "POST", body: input },
+  );
+}
+
+export async function dismissStoreNotification(token: string, notificationId: string) {
+  return apiRequest<{ dismissed: boolean; activeNotificationsCount: number }>(
+    `/api/stores/mine/notifications/${encodeURIComponent(notificationId)}`, { token, method: "DELETE" },
   );
 }
 

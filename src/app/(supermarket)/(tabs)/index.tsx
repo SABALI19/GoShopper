@@ -20,6 +20,7 @@ export default function SupermarketDashboardScreen() {
   const stores = useSupermarketStore((state) => state.stores);
   const selectedStoreId = useSupermarketStore((state) => state.selectedStoreId);
   const setStores = useSupermarketStore((state) => state.setStores);
+  const setUnreadOrderCount = useSupermarketStore((state) => state.setUnreadOrderCount);
   const [storesLoading, setStoresLoading] = useState(true);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [recentOrders, setRecentOrders] = useState<StoreRecentOrder[]>([]);
@@ -49,6 +50,7 @@ export default function SupermarketDashboardScreen() {
       if (!token) throw new Error("Your session could not be verified. Sign in again.");
       const result = await fetchDashboardSummary(token, storeId);
       setSummary(result.summary);
+      setUnreadOrderCount(result.summary.unreadNotificationsCount);
       setRecentOrders(result.recentOrders);
     } catch (loadError) {
       setError(apiMessage(loadError));
@@ -57,7 +59,7 @@ export default function SupermarketDashboardScreen() {
     } finally {
       setSummaryLoading(false);
     }
-  }, [getToken, selectedStoreId]);
+  }, [getToken, selectedStoreId, setUnreadOrderCount]);
 
   useEffect(() => { void Promise.resolve().then(() => void loadStores()); }, [loadStores]);
   useEffect(() => {
@@ -74,6 +76,7 @@ export default function SupermarketDashboardScreen() {
   const selectedStore = stores.find((store) => store.id === selectedStoreId);
   const metricCards = useMemo(() => summary ? [
     { label: "Total orders", value: summary.totalOrders, hint: "Across this store", accent: palette.orange },
+    { label: "New orders", value: summary.newOrdersCount, hint: "Paid, waiting to accept", accent: palette.gold },
     { label: "Awaiting fulfilment", value: summary.awaitingFulfilmentOrders, hint: "Ready to accept", accent: palette.orange },
     { label: "Preparing", value: summary.preparingOrders, hint: "Being packed", accent: palette.blue },
     { label: "Ready for dispatch", value: summary.readyForDispatchOrders, hint: "Rider handoff next", accent: palette.violet },
