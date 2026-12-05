@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "../../../components/ui/Icon";
 import { CustomerBrandHeader } from "../../../components/navigation/CustomerBrandHeader";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
+import { StoreCard } from "../../../components/ui/StoreCard";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 import { stores } from "../../../features/stores/data";
 import { fetchStores } from "../../../features/stores/api";
@@ -61,15 +62,9 @@ export default function ExploreScreen() {
 
   const visibleStores = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    const source = apiBaseUrl ? (remoteStores ?? []).map((store) => ({
-      storeId: store.id,
-      name: store.name,
-      image: store.logo,
-      category: store.category,
-    })) : popularStores.map((store) => ({
-      ...store,
-      category: stores.find((item) => item.id === store.storeId)?.category || "",
-    }));
+    const source = apiBaseUrl ? (remoteStores ?? []) : popularStores
+      .map((item) => stores.find((store) => store.id === item.storeId))
+      .filter((store): store is StoreInfo => Boolean(store));
     return source.filter((store) => {
       const matchesText = store.name.toLowerCase().includes(normalizedQuery);
       const matchesFilter = selectedFilter === "All" || store.category === selectedFilter;
@@ -130,16 +125,13 @@ export default function ExploreScreen() {
           <Text style={styles.sectionTitle}>Popular Stores</Text>
           <ScrollView contentContainerStyle={styles.horizontalCards} horizontal showsHorizontalScrollIndicator={false}>
             {visibleStores.map((store) => (
-              <Pressable
-                accessibilityLabel={`Open ${store.name}`}
-                accessibilityRole="button"
-                key={store.storeId}
-                onPress={() => router.push({ pathname: "/(customer)/store/[storeId]", params: { storeId: store.storeId } })}
-                style={styles.storeCard}
-              >
-                <Image source={store.image} style={styles.storeImage} />
-                <Text numberOfLines={1} style={styles.cardLabel}>{store.name}</Text>
-              </Pressable>
+              <StoreCard
+                key={store.id}
+                store={store}
+                variant="compact"
+                style={{ width: spacing.exploreStoreCardWidth }}
+                onPress={() => router.push({ pathname: "/(customer)/store/[storeId]", params: { storeId: store.id } })}
+              />
             ))}
             {visibleStores.length === 0 ? <Text style={styles.noResults}>{apiBaseUrl && !remoteStores ? "Loading available stores…" : apiBaseUrl ? "No open stores with available products were found." : "No stores match your search."}</Text> : null}
           </ScrollView>
@@ -209,8 +201,6 @@ const styles = StyleSheet.create({
   sectionTitle: { ...typography.exploreSection, color: darkColors.white },
   seeAll: { ...typography.homeCaption, color: darkColors.primary },
   horizontalCards: { gap: spacing.sm, paddingTop: spacing.exploreSectionTitleBottom },
-  storeCard: { width: spacing.exploreStoreCardWidth },
-  storeImage: { width: "100%", height: spacing.exploreStoreImageHeight, borderRadius: radius.md },
   productCard: { width: spacing.exploreProductCardWidth },
   productImage: { width: "100%", height: spacing.exploreProductImageHeight, borderRadius: radius.md },
   cardLabel: { ...typography.exploreCaption, marginTop: spacing.exploreStoreLabelTop, color: darkColors.white },

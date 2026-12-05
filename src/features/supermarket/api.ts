@@ -72,6 +72,65 @@ export type StoreRecentOrder = {
   createdAt: string;
 };
 
+export type OwnerDashboardProduct = {
+  productKey: string;
+  name: string;
+  stockQuantity: number;
+  priceKobo: number;
+};
+
+export type OwnerDashboardOrderAttention = {
+  reference: string;
+  parentOrderNumber?: string;
+  totalKobo?: number;
+  status?: string;
+  deliveryStatus?: string;
+  reason?: string;
+  createdAt?: string;
+};
+
+export type OwnerDashboardRecentOrder = {
+  reference: string;
+  subOrderNumber: string;
+  parentOrderNumber: string;
+  customerFirstName: string;
+  itemQuantity: number;
+  amountKobo: number;
+  status: string;
+  paymentStatus: string;
+  createdAt: string;
+};
+
+export type OwnerDashboardStore = {
+  store: ManagedStore & { approvalStatus?: string };
+  summary: {
+    salesTodayKobo: number;
+    salesThisWeekKobo: number;
+    newOrdersCount: number;
+    activeNotificationsCount: number;
+    ordersToday: number;
+    stageCounts: {
+      awaitingAcceptance: number;
+      toPack: number;
+      readyForPickup: number;
+      dispatched: number;
+      completed: number;
+      cancelled: number;
+    };
+    listedProductCount: number;
+    lowStockCount: number;
+    outOfStockCount: number;
+  };
+  lowStockProducts: OwnerDashboardProduct[];
+  attention: {
+    paidAwaitingAcceptance: OwnerDashboardOrderAttention[];
+    readyForDispatchWithoutRider: OwnerDashboardOrderAttention[];
+    pickupIssues: OwnerDashboardOrderAttention[];
+    outOfStockProducts: OwnerDashboardProduct[];
+  };
+  recentOrders: OwnerDashboardRecentOrder[];
+};
+
 export type StoreOrderItem = {
   productId: string;
   productName: string;
@@ -120,6 +179,10 @@ export async function fetchDashboardSummary(token: string, storeId: string) {
   return apiRequest<{ store: ManagedStore; summary: DashboardSummary; recentOrders: StoreRecentOrder[] }>(
     `/api/stores/${encodeURIComponent(storeId)}/dashboard/summary`, { token },
   );
+}
+
+export async function fetchOwnerDashboardSummary(token: string) {
+  return apiRequest<{ stores: OwnerDashboardStore[] }>("/api/stores/mine/dashboard/summary", { token });
 }
 
 export async function fetchStoreNotifications(token: string) {

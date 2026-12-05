@@ -1,6 +1,6 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Image,
   Pressable,
@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../../components/ui/Icon";
+import { StoreHero } from "../../../components/ui/StoreHero";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { useCartStore } from "../../../features/cart/store";
 import { getStoreById, type StoreInfo } from "../../../features/stores/data";
@@ -38,8 +39,12 @@ export default function StoreScreen() {
       if (storeResult) setRemoteStore(storeResult);
       if (productResult) setRemoteProducts(productResult);
     } catch (error) {
-      setRemoteStore(null);
-      setRemoteProducts(null);
+      const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
+      if (status === 404) {
+        setRemoteStore((current) => current ? { ...current, isOpen: false } : current);
+        setRemoteError("");
+        return;
+      }
       setRemoteError(error instanceof Error ? error.message : "This store is currently unavailable.");
       throw error;
     } finally {
@@ -47,11 +52,11 @@ export default function StoreScreen() {
     }
   }, [storeId]);
 
-  useEffect(() => {
-    void Promise.resolve().then(refreshStore).catch((error) => {
-      if (__DEV__) console.warn("Could not load store catalog from Go-Shopper API", error);
+  useFocusEffect(useCallback(() => {
+    void refreshStore().catch((error) => {
+      if (__DEV__) console.warn("Could not refresh store catalog from Go-Shopper API", error);
     });
-  }, [refreshStore]);
+  }, [refreshStore]));
   const store = apiBaseUrl ? remoteStore : localStore;
   const { width } = useWindowDimensions();
   const addItem = useCartStore((state) => state.addItem);
@@ -66,6 +71,7 @@ export default function StoreScreen() {
   const visibleProducts = selectedProductCategory
     ? (remoteProducts ?? store?.products)?.filter((product) => product.category === selectedProductCategory) ?? []
     : remoteProducts ?? store?.products ?? [];
+  const storeIsOpen = store?.isOpen !== false;
 
   if (apiBaseUrl && remoteLoading && !remoteStore) {
     return <SafeAreaView style={styles.screen}><View style={styles.missingStore}><Text style={styles.sectionTitle}>Loading store…</Text></View></SafeAreaView>;
@@ -90,34 +96,24 @@ export default function StoreScreen() {
     <SafeAreaView edges={["top"]} style={styles.screen}>
       <StatusBar style="light" />
       <RefreshableScrollView contentContainerStyle={styles.page} refreshAction={refreshStore} showsVerticalScrollIndicator={false}>
-        <Pressable accessibilityLabel="Go back" accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <Icon color={darkColors.white} name="back" size={spacing.lg} />
-        </Pressable>
-
-        <View style={styles.hero}>
-          {store.cover ? (
-            <Image resizeMode="cover" source={store.cover} style={styles.cover} />
-          ) : (
-            <View style={styles.coverPlaceholder}>
-              <Image resizeMode="contain" source={store.logo} style={styles.placeholderLogo} />
-            </View>
-          )}
-          <View style={styles.storeIdentity}>
-            <Image resizeMode="cover" source={store.logo} style={styles.storeLogo} />
-            <View style={styles.identityCopy}>
-              <Text style={styles.storeName}>{store.name}</Text>
-              <Text numberOfLines={2} style={styles.tagline}>
-                {store.tagline ?? `${store.category} store`}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.statsRow}>
-          <StoreStat icon="star" label={store.rating ? `${store.rating} Stars` : "Not rated"} />
-          <StoreStat icon="clock" label={store.openHours ?? "Store hours unavailable"} />
-          <StoreStat icon="pin" label={store.distance ?? "Delivery available"} />
-        </View>
+        <StoreHero mode="customer" onBack={() => router.back()} store={{
+          id: store.id,
+          name: store.name,
+          category: store.category,
+          tagline: store.tagline,
+          logoUrl: store.logoUrl,
+          coverImageUrl: store.coverImageUrl,
+          logo: store.logo,
+          cover: store.cover,
+          isOpen: storeIsOpen,
+          openHours: store.openHours,
+          rating: store.rating,
+          deals: store.deals,
+        }} />
+        {remoteError ? <View style={styles.refreshNotice}>
+          <Text style={styles.unavailableCopy}>Store details could not be refreshed.</Text>
+          <Pressable accessibilityRole="button" onPress={() => void refreshStore().catch(() => undefined)}><Text style={styles.retryLabel}>Retry</Text></Pressable>
+        </View> : null}
 
         <View style={styles.tabBar}>
           {tabs.map((tab) => {
@@ -149,6 +145,8 @@ export default function StoreScreen() {
                   <Text style={styles.productPrice}>{formatNaira(product.priceKobo)}</Text>
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityState={{ disabled: !storeIsOpen }}
+                    disabled={!storeIsOpen}
                     onPress={() => addItem({
                       productId: product.id,
                       storeId: store.id,
@@ -158,10 +156,10 @@ export default function StoreScreen() {
                       unitPriceKobo: product.priceKobo,
                       image: product.image,
                     })}
-                    style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+                    style={({ pressed }) => [styles.addButton, !storeIsOpen && styles.disabledAddButton, pressed && storeIsOpen && styles.pressed]}
                   >
-                    <Icon color={darkColors.white} name="cart" size={spacing.md} />
-                    <Text style={styles.addButtonText}>Add</Text>
+                    {storeIsOpen ? <Icon color={darkColors.white} name="cart" size={spacing.md} /> : null}
+                    <Text style={styles.addButtonText}>{storeIsOpen ? "Add" : "Closed"}</Text>
                   </Pressable>
                 </View>
               ))}
@@ -224,15 +222,6 @@ export default function StoreScreen() {
   );
 }
 
-function StoreStat({ icon, label }: { icon: "star" | "clock" | "pin"; label: string }) {
-  return (
-    <View style={styles.statCard}>
-      <View style={styles.statIcon}><Icon color={darkColors.primary} name={icon} size={spacing.lg} /></View>
-      <Text numberOfLines={2} style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
 function StoreEmpty({ text, actionLabel, onAction }: { text: string; actionLabel?: string; onAction?: () => void }) {
   return <View style={styles.emptyPanel}><Text style={styles.emptyText}>{text}</Text>{actionLabel && onAction ? <Pressable accessibilityRole="button" onPress={onAction} style={styles.emptyAction}><Text style={styles.emptyActionText}>{actionLabel}</Text></Pressable> : null}</View>;
 }
@@ -248,64 +237,8 @@ function categoryIcon(index: number): IconName {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: darkColors.background },
   page: { paddingHorizontal: spacing.storePageInset, paddingBottom: spacing.xxl },
-  backButton: {
-    width: spacing.lg + spacing.xs,
-    height: spacing.lg + spacing.xs,
-    marginTop: spacing.xs,
-    marginBottom: spacing.lg,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.round,
-    backgroundColor: darkColors.primary,
-  },
-  hero: { height: spacing.storeHeroHeight, marginBottom: spacing.xl },
-  cover: { width: "100%", height: spacing.storeHeroHeight, borderRadius: radius.sm },
-  coverPlaceholder: {
-    width: "100%",
-    height: spacing.storeHeroHeight,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.sm,
-    backgroundColor: darkColors.storeSurface,
-  },
-  placeholderLogo: { width: "70%", height: "75%" },
-  storeIdentity: {
-    position: "absolute",
-    left: 0,
-    bottom: 0,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: spacing.xs,
-  },
-  storeLogo: {
-    width: spacing.storeLogoSize,
-    height: spacing.storeLogoSize,
-    borderRadius: radius.md,
-    backgroundColor: darkColors.storeSurface,
-  },
-  identityCopy: { flex: 1, paddingBottom: spacing.xs },
-  storeName: { ...typography.storeTitle, color: darkColors.white },
-  tagline: { ...typography.storeBody, color: darkColors.white },
-  statsRow: { flexDirection: "row", gap: spacing.storeStatsGap, marginBottom: spacing.lg },
-  statCard: {
-    flex: 1,
-    minHeight: spacing.storeStatHeight,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.xs,
-    borderRadius: radius.md,
-    backgroundColor: darkColors.storeSurface,
-  },
-  statIcon: {
-    width: spacing.xxl,
-    height: spacing.xxl,
-    marginBottom: spacing.xxs,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.round,
-    backgroundColor: darkColors.white,
-  },
-  statLabel: { ...typography.storeCaption, color: darkColors.white, textAlign: "center" },
+  refreshNotice: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.md, padding: spacing.sm, borderRadius: radius.md, backgroundColor: darkColors.storeSurface },
+  backButton: { width: spacing.xxl, height: spacing.xxl, marginTop: spacing.md, alignItems: "center", justifyContent: "center", borderRadius: radius.round, backgroundColor: darkColors.primary },
   tabBar: { flexDirection: "row", height: spacing.storeTabHeight, marginBottom: spacing.lg, borderBottomWidth: spacing.storeTabBorderWidth, borderBottomColor: darkColors.storeSurface },
   tab: { flex: 1, justifyContent: "center", alignItems: "center", borderBottomWidth: spacing.storeTabBorderWidth, borderBottomColor: darkColors.storeTransparent },
   activeTab: { borderBottomColor: darkColors.primary },
@@ -318,6 +251,7 @@ const styles = StyleSheet.create({
   productPrice: { ...typography.storeBody, marginTop: spacing.xxs, marginBottom: spacing.xs, color: darkColors.white },
   addButton: { minHeight: spacing.storeAddHeight, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, borderRadius: radius.sm, backgroundColor: darkColors.primary },
   addButtonText: { ...typography.storeBody, color: darkColors.white, fontFamily: "Poppins_500Medium", fontWeight: "500" },
+  disabledAddButton: { backgroundColor: darkColors.darkTint },
   pressed: { opacity: 0.78 },
   categoryList: { gap: spacing.xs },
   categoryRow: { minHeight: spacing.xl, paddingHorizontal: spacing.sm, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: radius.md, backgroundColor: darkColors.storeSurface },

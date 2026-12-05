@@ -11,6 +11,7 @@ type StoreDto = {
   logoUrl?: string;
   coverImageUrl?: string;
   rating?: number;
+  isOpen?: boolean;
   categories?: string[];
   brandValues?: string[];
   openHours?: string;
@@ -21,9 +22,12 @@ function toStoreInfo(store: StoreDto): StoreInfo {
     id: store.id || store.slug,
     name: store.name,
     category: store.category,
-    logo: store.logoUrl ? { uri: store.logoUrl } : require("../../../assets/images/home/store-bokku.png"),
+    logo: undefined,
+    logoUrl: store.logoUrl || undefined,
     cover: store.coverImageUrl ? { uri: store.coverImageUrl } : undefined,
-    rating: store.rating ? store.rating.toFixed(1) : undefined,
+    coverImageUrl: store.coverImageUrl || undefined,
+    isOpen: Boolean(store.isOpen),
+    rating: store.rating && store.rating > 0 ? store.rating.toFixed(1) : undefined,
     tagline: store.tagline,
     openHours: store.openHours,
     products: [],

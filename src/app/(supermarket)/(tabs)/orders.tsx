@@ -1,5 +1,5 @@
 import { useAuth } from "@/features/auth/AuthProvider";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -26,12 +26,16 @@ const pageSize = 20;
 
 export default function SupermarketOrdersScreen() {
   const router = useRouter();
+  const routeParams = useLocalSearchParams<{ status?: string }>();
+  const requestedStatus = Array.isArray(routeParams.status) ? routeParams.status[0] : routeParams.status;
+  const requestedFilter = requestedStatus && filters.some((filter) => filter.status === requestedStatus) ? requestedStatus : undefined;
   const { getToken } = useAuth();
   const stores = useSupermarketStore((state) => state.stores);
   const selectedStoreId = useSupermarketStore((state) => state.selectedStoreId);
   const setStores = useSupermarketStore((state) => state.setStores);
   const setUnreadOrderCount = useSupermarketStore((state) => state.setUnreadOrderCount);
-  const [selectedFilter, setSelectedFilter] = useState("all");
+  const [selectedFilter, setSelectedFilter] = useState(() => requestedFilter || "all");
+  const activeFilter = requestedFilter || selectedFilter;
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [notifications, setNotifications] = useState<StoreNotification[]>([]);
   const [page, setPage] = useState(1);
@@ -64,7 +68,7 @@ export default function SupermarketOrdersScreen() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Your session could not be verified. Sign in again.");
-      const result = await fetchStoreOrders(token, selectedStoreId, nextPage, pageSize, selectedFilter);
+      const result = await fetchStoreOrders(token, selectedStoreId, nextPage, pageSize, activeFilter);
       setOrders((current) => append ? [...current, ...result.orders] : result.orders);
       setPage(result.page);
       setTotal(result.total);
@@ -91,7 +95,7 @@ export default function SupermarketOrdersScreen() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [getToken, selectedFilter, selectedStoreId, setUnreadOrderCount]);
+  }, [activeFilter, getToken, selectedStoreId, setUnreadOrderCount]);
 
   useEffect(() => {
     if (!stores.length) void Promise.resolve().then(() => void loadStores());
@@ -164,8 +168,8 @@ export default function SupermarketOrdersScreen() {
       {!storesLoading && !error && !stores.length ? <EmptyState icon="store" title="No stores found" description="This supermarket account does not have a store assigned yet." /> : null}
       {stores.length > 0 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
         {filters.map((filter) => {
-          const selected = selectedFilter === filter.status;
-          return <Pressable key={filter.status} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => setSelectedFilter(filter.status)} style={[styles.filter, selected && styles.filterSelected]}><Text style={[styles.filterText, selected && styles.filterTextSelected]}>{filter.label}</Text></Pressable>;
+          const selected = activeFilter === filter.status;
+          return <Pressable key={filter.status} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => { setSelectedFilter(filter.status); router.setParams({ status: undefined }); }} style={[styles.filter, selected && styles.filterSelected]}><Text style={[styles.filterText, selected && styles.filterTextSelected]}>{filter.label}</Text></Pressable>;
         })}
       </ScrollView> : null}
 

@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../../components/ui/Icon";
 import { CustomerBrandHeader } from "../../../components/navigation/CustomerBrandHeader";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
+import { StoreCard } from "../../../components/ui/StoreCard";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 import { useRouter } from "expo-router";
 import { stores } from "../../../features/stores/data";
@@ -171,7 +172,7 @@ export default function CustomerHomeScreen() {
         {visibleStores.length > 0 ? (
           <View style={styles.storeGrid}>
             {visibleStores.map((store) => (
-              <StoreCard key={store.id} store={store} width={storeWidth} onPress={() => router.push({ pathname: "/(customer)/store/[storeId]", params: { storeId: store.id } })} />
+              <StoreCard key={store.id} store={store} style={{ width: storeWidth }} onPress={() => router.push({ pathname: "/(customer)/store/[storeId]", params: { storeId: store.id } })} />
             ))}
           </View>
         ) : (
@@ -182,26 +183,6 @@ export default function CustomerHomeScreen() {
         )}
       </RefreshableScrollView>
     </SafeAreaView>
-  );
-}
-
-function StoreCard({ store, width, onPress }: { store: StoreInfo; width: number; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.storeCard, { width }]}>
-      <Image
-        resizeMode="cover"
-        source={store.cover || store.logo}
-        style={styles.storeImage}
-      />
-      <Image resizeMode="cover" source={store.logo} style={styles.storeLogo} />
-      <Text numberOfLines={1} style={styles.storeName}>
-        {store.name}
-      </Text>
-      <View style={styles.ratingRow}>
-        <Icon color={darkColors.warning} name="star" size={spacing.md} />
-        <Text style={styles.ratingText}>{store.rating ?? "—"}</Text>
-      </View>
-    </Pressable>
   );
 }
 
@@ -291,30 +272,6 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     columnGap: spacing.homeGridGap,
     rowGap: spacing.homeGridRowGap,
-  },
-  storeCard: {
-    position: "relative",
-    overflow: "hidden",
-  },
-  storeImage: {
-    width: "100%",
-    aspectRatio: spacing.homeStoreImageAspectRatio,
-    borderRadius: radius.card,
-  },
-  storeLogo: { position: "absolute", top: spacing.xs, left: spacing.xs, width: spacing.storeLogoSize / 2, height: spacing.storeLogoSize / 2, borderRadius: radius.md, borderWidth: 1, borderColor: darkColors.white, backgroundColor: darkColors.storeSurface },
-  storeName: {
-    ...typography.homeBody,
-    marginTop: spacing.xs,
-    color: darkColors.white,
-  },
-  ratingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.homeRatingGap,
-  },
-  ratingText: {
-    ...typography.homeCaption,
-    color: darkColors.mutedText,
   },
   noResults: {
     minHeight: spacing.xxl,

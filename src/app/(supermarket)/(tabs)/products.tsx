@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
@@ -16,6 +17,11 @@ type Draft = { name: string; description: string; category: string; price: strin
 const blankDraft: Draft = { name: "", description: "", category: "", price: "", stock: "", unitType: "unit", unitLabel: "each", barcode: "", isAvailable: true };
 
 export default function SupermarketProductsScreen() {
+  const router = useRouter();
+  const routeParams = useLocalSearchParams<{ lowStock?: string; quickEdit?: string; addNew?: string }>();
+  const quickEditTarget = Array.isArray(routeParams.quickEdit) ? routeParams.quickEdit[0] : routeParams.quickEdit;
+  const addNewTarget = Array.isArray(routeParams.addNew) ? routeParams.addNew[0] : routeParams.addNew;
+  const lowStockTarget = Array.isArray(routeParams.lowStock) ? routeParams.lowStock[0] : routeParams.lowStock;
   const { getToken } = useAuth();
   const stores = useSupermarketStore(state => state.stores);
   const selectedStoreId = useSupermarketStore(state => state.selectedStoreId);
@@ -38,9 +44,12 @@ export default function SupermarketProductsScreen() {
   const [imageUri, setImageUri] = useState("");
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [quickEdit, setQuickEdit] = useState<ManagedProduct | null>(null);
-  const [quickPrice, setQuickPrice] = useState("");
-  const [quickStock, setQuickStock] = useState("");
+  const [quickPrice, setQuickPrice] = useState<string | null>(null);
+  const [quickStock, setQuickStock] = useState<string | null>(null);
   const [quickError, setQuickError] = useState("");
+  const effectiveLowStockOnly = lowStockOnly || lowStockTarget === "true" || Boolean(quickEditTarget);
+  const requestedProduct = quickEditTarget ? products.find(item => item.productKey === quickEditTarget || item.id === quickEditTarget) : undefined;
+  const quickSheetProduct = quickEdit ?? requestedProduct ?? null;
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -50,14 +59,14 @@ export default function SupermarketProductsScreen() {
       let storeId = selectedStoreId;
       if (!stores.length) { const found = await fetchManagedStores(token); setStores(found); storeId = found[0]?.id ?? null; }
       if (!storeId) { setProducts([]); setTotal(0); return; }
-      const result = await fetchProducts(token, storeId, { page, q: search.trim() || undefined, category: category || undefined, availability, lowStock: lowStockOnly });
+      const result = await fetchProducts(token, storeId, { page, q: search.trim() || quickEditTarget || undefined, category: category || undefined, availability, lowStock: effectiveLowStockOnly });
       setProducts(result.products); setCategories(result.categories); setTotal(result.total); setLowStockCount(result.lowStockCount);
     } catch (cause) { setError(apiMessage(cause)); }
     finally { setLoading(false); }
-  }, [availability, category, getToken, lowStockOnly, page, search, selectedStoreId, setStores, stores]);
+  }, [availability, category, effectiveLowStockOnly, getToken, page, quickEditTarget, search, selectedStoreId, setStores, stores]);
 
   useEffect(() => { const timer = setTimeout(() => void load(), search ? 250 : 0); return () => clearTimeout(timer); }, [load, search]);
-  const openNew = () => { setEditing(null); setDraft(blankDraft); setImageUri(""); setDraftError(""); setSheetOpen(true); };
+  const openNew = () => { router.setParams({ addNew: undefined }); setEditing(null); setDraft(blankDraft); setImageUri(""); setDraftError(""); setSheetOpen(true); };
   const openEdit = (product: ManagedProduct) => { setEditing(product); setDraft({ name: product.name, description: product.description || "", category: product.category, price: String((product.priceKobo / 100).toFixed(2)), stock: String(product.stockQuantity), unitType: product.unitType || "unit", unitLabel: product.unitLabel || "each", barcode: product.barcode || "", isAvailable: product.isAvailable }); setImageUri(""); setDraftError(""); setSheetOpen(true); };
   const openQuickEdit = (product: ManagedProduct) => { setQuickEdit(product); setQuickPrice(String((product.priceKobo / 100).toFixed(2))); setQuickStock(String(product.stockQuantity)); setQuickError(""); };
 
@@ -87,7 +96,7 @@ export default function SupermarketProductsScreen() {
       const data = { name: draft.name.trim(), description: draft.description.trim(), category: draft.category.trim(), priceKobo: Math.round(price * 100), stockQuantity: stock, unitType: draft.unitType, unitLabel: draft.unitLabel.trim() || (draft.unitType === "weight" ? "kg" : "each"), barcode: draft.barcode.trim(), isAvailable: draft.isAvailable };
       const result = editing ? await updateProduct(token, selectedStoreId, editing.id, data) : await createProduct(token, selectedStoreId, data);
       if (imageUri) await uploadProductImage(token, selectedStoreId, result.product.productKey || result.product.id, imageUri);
-      setSheetOpen(false); await load();
+      setSheetOpen(false); router.setParams({ addNew: undefined }); await load();
     } catch (cause) { setDraftError(apiMessage(cause)); }
     finally { setSaving(false); }
   };
@@ -100,14 +109,16 @@ export default function SupermarketProductsScreen() {
 
   const saveQuickEdit = async () => {
     setQuickError("");
-    if (!quickEdit || !selectedStoreId) return setQuickError("Select an approved store before editing inventory.");
-    const priceNaira = Number(quickPrice);
+    if (!quickSheetProduct || !selectedStoreId) return setQuickError("Select an approved store before editing inventory.");
+    const priceInput = quickPrice ?? (quickSheetProduct.priceKobo / 100).toFixed(2);
+    const stockInput = quickStock ?? String(quickSheetProduct.stockQuantity);
+    const priceNaira = Number(priceInput);
     const priceKobo = Math.round(priceNaira * 100);
-    const stockQuantity = Number(quickStock);
-    if (!/^\d+(\.\d{1,2})?$/.test(quickPrice) || !Number.isSafeInteger(priceKobo) || priceKobo < 0) return setQuickError("Enter a valid price in naira, up to two decimal places.");
-    if (!/^\d+$/.test(quickStock) || !Number.isSafeInteger(stockQuantity) || stockQuantity < 0) return setQuickError("Stock must be a whole number zero or higher.");
+    const stockQuantity = Number(stockInput);
+    if (!/^\d+(\.\d{1,2})?$/.test(priceInput) || !Number.isSafeInteger(priceKobo) || priceKobo < 0) return setQuickError("Enter a valid price in naira, up to two decimal places.");
+    if (!/^\d+$/.test(stockInput) || !Number.isSafeInteger(stockQuantity) || stockQuantity < 0) return setQuickError("Stock must be a whole number zero or higher.");
     setSaving(true);
-    try { const token = await getToken(); if (!token) throw new Error("Your session expired. Sign in again."); await updateProduct(token, selectedStoreId, quickEdit.id, { priceKobo, stockQuantity }); setQuickEdit(null); await load(); }
+    try { const token = await getToken(); if (!token) throw new Error("Your session expired. Sign in again."); await updateProduct(token, selectedStoreId, quickSheetProduct.id, { priceKobo, stockQuantity }); setQuickEdit(null); setQuickPrice(null); setQuickStock(null); router.setParams({ quickEdit: undefined, lowStock: undefined }); await load(); }
     catch (cause) { setQuickError(apiMessage(cause)); }
     finally { setSaving(false); }
   };
@@ -119,12 +130,12 @@ export default function SupermarketProductsScreen() {
       <TextInput accessibilityLabel="Search products" placeholder="Search name, barcode or product key" placeholderTextColor={darkColors.placeholder} value={search} onChangeText={value => { setPage(1); setSearch(value); }} style={styles.input} />
       <View style={styles.filters}>
         {[{ label: "All", value: "all" }, { label: "Available", value: "available" }, { label: "Unavailable", value: "unavailable" }].map(option => <Pressable key={option.value} onPress={() => { setPage(1); setAvailability(option.value); }}><StatusChip label={option.label} tone={availability === option.value ? "success" : "neutral"} /></Pressable>)}
-        <Pressable onPress={() => { setPage(1); setLowStockOnly(value => !value); }}><StatusChip label={lowStockOnly ? "Low stock only" : "Low stock"} tone={lowStockOnly ? "warning" : "neutral"} /></Pressable>
+        <Pressable onPress={() => { setPage(1); setLowStockOnly(!effectiveLowStockOnly); if (lowStockTarget || quickEditTarget) router.setParams({ lowStock: undefined, quickEdit: undefined }); }}><StatusChip label={effectiveLowStockOnly ? "Low stock only" : "Low stock"} tone={effectiveLowStockOnly ? "warning" : "neutral"} /></Pressable>
       </View>
       {categories.length ? <View style={styles.filters}>{["", ...categories].map(value => <Pressable key={value || "all-categories"} onPress={() => { setPage(1); setCategory(value); }}><StatusChip label={value || "All categories"} tone={category === value ? "success" : "neutral"} /></Pressable>)}</View> : null}
       {loading && !products.length ? <><SkeletonCard /><SkeletonCard /></> : null}
       {error ? <SectionCard><Text style={styles.error}>{error}</Text><Button title="Retry" onPress={() => void load()} /></SectionCard> : null}
-      {!loading && !error && !products.length ? <EmptyState icon="store" title="No products found" description={search || category || lowStockOnly ? "Try changing your search or filters." : "Add your first product to start building your catalogue."} /> : null}
+      {!loading && !error && !products.length ? <EmptyState icon="store" title="No products found" description={search || category || effectiveLowStockOnly ? "Try changing your search or filters." : "Add your first product to start building your catalogue."} /> : null}
       {products.map(product => <ListCard key={product.id} right={<View style={styles.productActions}><Text style={styles.price}>{formatNaira(product.priceKobo)}</Text><Pressable accessibilityRole="button" onPress={() => openQuickEdit(product)}><Text style={styles.editAction}>Stock & price</Text></Pressable><Pressable accessibilityRole="button" onPress={() => openEdit(product)}><Text style={styles.editAction}>Edit details</Text></Pressable></View>}>
         {product.imageUrl ? <Image source={{ uri: product.imageUrl }} style={styles.productImage} /> : null}
         <Text numberOfLines={1} style={styles.productName}>{product.name}</Text><Text numberOfLines={1} style={styles.meta}>{product.category} · {product.stockQuantity} {product.unitLabel || "in stock"}</Text>
@@ -133,7 +144,7 @@ export default function SupermarketProductsScreen() {
       </ListCard>)}
       {!loading && total > 0 ? <View style={styles.pagination}><Text style={styles.meta}>Page {page} · {total} products</Text><View style={styles.pagerButtons}><Pressable disabled={page <= 1} onPress={() => setPage(value => Math.max(1, value - 1))} style={[styles.pageButton, page <= 1 && styles.disabled]}><Text style={styles.pageButtonText}>Previous</Text></Pressable><Pressable disabled={page * 20 >= total} onPress={() => setPage(value => value + 1)} style={[styles.pageButton, page * 20 >= total && styles.disabled]}><Text style={styles.pageButtonText}>Next</Text></Pressable></View></View> : null}
     </RefreshableScrollView>
-    <BottomSheet visible={sheetOpen} title={editing ? "Edit product" : "Add product"} onClose={() => setSheetOpen(false)} style={styles.bottomSheet}>
+    <BottomSheet visible={sheetOpen || addNewTarget === "true"} title={editing ? "Edit product" : "Add product"} onClose={() => { setSheetOpen(false); router.setParams({ addNew: undefined }); }} style={styles.bottomSheet}>
       <RefreshableScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetFields} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {imageUri || editing?.imageUrl ? <Image source={{ uri: imageUri || editing?.imageUrl }} style={styles.preview} /> : null}
         <Button title={imageUri ? "Change image" : "Add product image"} onPress={() => void chooseImage()} />
@@ -150,11 +161,11 @@ export default function SupermarketProductsScreen() {
         <Button title={editing ? "Save changes" : "Create product"} onPress={() => void save()} loading={saving} />
       </RefreshableScrollView>
     </BottomSheet>
-    <BottomSheet visible={Boolean(quickEdit)} title="Quick inventory edit" onClose={() => setQuickEdit(null)} style={styles.quickSheet}>
+    <BottomSheet visible={Boolean(quickSheetProduct)} title="Quick inventory edit" onClose={() => { setQuickEdit(null); setQuickPrice(null); setQuickStock(null); setQuickError(""); router.setParams({ quickEdit: undefined, lowStock: undefined }); }} style={styles.quickSheet}>
       <View style={styles.sheetFields}>
-        <Text style={styles.meta}>{quickEdit?.name}</Text>
-        {field("Price (₦)", quickPrice, setQuickPrice, "decimal-pad")}
-        {field("Stock quantity", quickStock, setQuickStock, "number-pad")}
+        <Text style={styles.meta}>{quickSheetProduct?.name}</Text>
+        {field("Price (₦)", quickPrice ?? (quickSheetProduct ? (quickSheetProduct.priceKobo / 100).toFixed(2) : ""), value => setQuickPrice(value), "decimal-pad")}
+        {field("Stock quantity", quickStock ?? (quickSheetProduct ? String(quickSheetProduct.stockQuantity) : ""), value => setQuickStock(value), "number-pad")}
         {quickError ? <Text accessibilityRole="alert" style={styles.error}>{quickError}</Text> : null}
         <Button title="Save stock and price" onPress={() => void saveQuickEdit()} loading={saving} />
       </View>

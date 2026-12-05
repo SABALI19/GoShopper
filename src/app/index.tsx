@@ -1,10 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { StatusBar } from "expo-status-bar";
-import { StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import { GoShopperBag } from "../components/GoShopperBag";
 import { lightColors, radius, spacing, typography } from "../theme";
+
+const splashDurationMs = 1500;
 
 export default function SplashScreen() {
   const { isLoaded, isSignedIn, user } = useAuth();
@@ -29,16 +31,28 @@ function SplashContent({
   ready: boolean;
 }) {
   const router = useRouter();
+  const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!ready) return;
 
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: splashDurationMs,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    animation.start();
     const timer = setTimeout(() => {
       router.replace(destination as never);
-    }, 1500);
+    }, splashDurationMs);
 
-    return () => clearTimeout(timer);
-  }, [destination, ready, router]);
+    return () => {
+      clearTimeout(timer);
+      animation.stop();
+    };
+  }, [destination, progress, ready, router]);
 
   if (!ready) return null;
 
@@ -52,8 +66,8 @@ function SplashContent({
           Shop from your favorite stores - delivered to your doorstep
         </Text>
       </View>
-      <View style={styles.progressTrack}>
-        <View style={styles.progressDot} />
+      <View accessibilityLabel="Loading app" accessibilityRole="progressbar" style={styles.progressTrack}>
+        <Animated.View style={[styles.progressFill, { width: progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }]} />
       </View>
       <Text style={styles.loadingLabel}>Loading....</Text>
     </View>
@@ -92,15 +106,14 @@ const styles = StyleSheet.create({
     right: spacing.progressTrackInset,
     bottom: `${spacing.progressBottomPercent}%`,
     height: spacing.progressTrackHeight,
+    overflow: "hidden",
     borderRadius: radius.progress,
     justifyContent: "center",
     backgroundColor: lightColors.peach,
   },
-  progressDot: {
-    marginLeft: spacing.progressDotOffset,
-    width: spacing.progressDotSize,
-    height: spacing.progressDotSize,
-    borderRadius: spacing.progressDotSize / 2,
+  progressFill: {
+    height: "100%",
+    borderRadius: radius.progress,
     backgroundColor: lightColors.white,
   },
   loadingLabel: {

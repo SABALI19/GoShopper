@@ -7,8 +7,9 @@ export function SectionCard({ children, title, action, style }: { children: Reac
   return <View style={[styles.sectionCard, style]}>{title || action ? <View style={styles.sectionHeading}>{title ? <Text style={styles.sectionTitle}>{title}</Text> : <View />}{action}</View> : null}{children}</View>;
 }
 
-export function StatTile({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
-  return <View style={styles.statTile}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text>{hint ? <Text style={styles.hint}>{hint}</Text> : null}</View>;
+export function StatTile({ label, value, hint, onPress, style }: { label: string; value: string | number; hint?: string; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
+  const content = <View style={[styles.statTile, style]}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text>{hint ? <Text style={styles.hint}>{hint}</Text> : null}</View>;
+  return onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => pressed ? styles.pressed : undefined}>{content}</Pressable> : content;
 }
 
 export function ListCard({ children, onPress, right }: { children: ReactNode; onPress?: () => void; right?: ReactNode }) {
@@ -38,7 +39,7 @@ const styles = StyleSheet.create({
   sectionCard: { padding: spacing.md, borderRadius: radius.card, borderWidth: spacing.profileBorderWidth, borderColor: darkColors.border, backgroundColor: darkColors.storeSurface, gap: spacing.sm },
   sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   sectionTitle: { ...typography.storeSection, color: darkColors.white },
-  statTile: { flex: 1, minWidth: spacing.recoverySuccessCardWidth / 2, minHeight: spacing.metricCardHeight, justifyContent: "center", padding: spacing.sm, borderRadius: radius.md, backgroundColor: darkColors.storeSurface },
+  statTile: { flex: 1, minWidth: 0, minHeight: spacing.metricCardHeight, justifyContent: "center", padding: spacing.sm, borderRadius: radius.md, backgroundColor: darkColors.storeSurface },
   statValue: { ...typography.orderTitle, color: darkColors.primary },
   statLabel: { ...typography.storeCaption, color: darkColors.white },
   hint: { ...typography.storeCaption, color: darkColors.mutedText },

@@ -13,10 +13,14 @@ export type StoreInfo = {
   id: string;
   name: string;
   category: string;
-  logo: ImageSourcePropType;
+  logo?: ImageSourcePropType;
+  logoUrl?: string;
   rating?: string;
   tagline?: string;
   cover?: ImageSourcePropType;
+  coverImageUrl?: string;
+  isOpen?: boolean;
+  deals?: string[];
   openHours?: string;
   distance?: string;
   products: StoreProduct[];
@@ -32,7 +36,6 @@ export const stores: StoreInfo[] = [
     name: "Home Comforts",
     category: "Home",
     logo: require("../../../assets/images/home/store-home-comforts.png"),
-    rating: "4.8",
     products: [],
     categories: [],
   },
@@ -68,7 +71,6 @@ export const stores: StoreInfo[] = [
     name: "Fresh Mart",
     category: "Food",
     logo: require("../../../assets/images/home/store-fresh-mart.png"),
-    rating: "4.8",
     products: [],
     categories: [],
   },
@@ -77,7 +79,6 @@ export const stores: StoreInfo[] = [
     name: "Style Hub",
     category: "Fashion",
     logo: require("../../../assets/images/home/store-style-hub.png"),
-    rating: "4.8",
     products: [],
     categories: [],
   },
@@ -86,7 +87,6 @@ export const stores: StoreInfo[] = [
     name: "Jumia",
     category: "Electronics",
     logo: require("../../../assets/images/home/store-jumia.png"),
-    rating: "4.8",
     products: [],
     categories: [],
   },
@@ -95,7 +95,6 @@ export const stores: StoreInfo[] = [
     name: "bokku! Mart",
     category: "Food",
     logo: require("../../../assets/images/home/store-bokku.png"),
-    rating: "4.8",
     tagline: "Your go to for food items",
     cover: require("../../../assets/images/store/bokku-cover.png"),
     openHours: "Open 9am – 9pm",
@@ -119,7 +118,6 @@ export const stores: StoreInfo[] = [
     name: "Food Co",
     category: "Food",
     logo: require("../../../assets/images/home/store-foodco.png"),
-    rating: "4.8",
     products: [],
     categories: [],
   },
@@ -128,7 +126,6 @@ export const stores: StoreInfo[] = [
     name: "Justrite",
     category: "Food",
     logo: require("../../../assets/images/home/store-justrite.png"),
-    rating: "4.8",
     products: [],
     categories: [],
   },
@@ -137,7 +134,6 @@ export const stores: StoreInfo[] = [
     name: "Gadget World",
     category: "Electronics",
     logo: require("../../../assets/images/home/store-gadget-world.png"),
-    rating: "4.8",
     products: [],
     categories: [],
   },
