@@ -50,7 +50,7 @@ export default function SupermarketDashboardScreen() {
       if (!token) throw new Error("Your session could not be verified. Sign in again.");
       const result = await fetchDashboardSummary(token, storeId);
       setSummary(result.summary);
-      setUnreadOrderCount(result.summary.unreadNotificationsCount);
+      setUnreadOrderCount(result.summary.activeNotificationsCount);
       setRecentOrders(result.recentOrders);
     } catch (loadError) {
       setError(apiMessage(loadError));

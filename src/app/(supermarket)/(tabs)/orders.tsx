@@ -8,7 +8,7 @@ import { Button } from "../../../components/ui/Button";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { StoreSelector } from "../../../components/supermarket/StoreSelector";
-import { apiMessage, dismissStoreNotification, fetchManagedStores, fetchStoreNotifications, fetchStoreOrders, markStoreNotificationsViewed, type StoreNotification, type StoreOrder } from "../../../features/supermarket/api";
+import { apiMessage, dismissStoreNotification, fetchDashboardSummary, fetchManagedStores, fetchStoreNotifications, fetchStoreOrders, markStoreNotificationsViewed, type StoreNotification, type StoreOrder } from "../../../features/supermarket/api";
 import { useSupermarketStore } from "../../../features/supermarket/store";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 
@@ -68,42 +68,56 @@ export default function SupermarketOrdersScreen() {
       setOrders((current) => append ? [...current, ...result.orders] : result.orders);
       setPage(result.page);
       setTotal(result.total);
+      const orderReferences = result.orders.map((order) => order.subOrderNumber);
+      if (orderReferences.length) {
+        try {
+          await markStoreNotificationsViewed(token, orderReferences);
+          setNotifications((current) => current.map((notification) => orderReferences.includes(notification.subOrderNumber)
+            ? { ...notification, isRead: true }
+            : notification));
+        } catch {
+          // Keep the last known notification and badge state if viewing fails.
+        }
+      }
+      try {
+        const summary = await fetchDashboardSummary(token, selectedStoreId);
+        setUnreadOrderCount(summary.summary.activeNotificationsCount);
+      } catch {
+        // Keep the last known badge count if the summary refresh fails.
+      }
     } catch (loadError) {
       setError(apiMessage(loadError));
     } finally {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [getToken, selectedFilter, selectedStoreId]);
+  }, [getToken, selectedFilter, selectedStoreId, setUnreadOrderCount]);
 
   useEffect(() => {
     if (!stores.length) void Promise.resolve().then(() => void loadStores());
   }, [loadStores, stores.length]);
-  useEffect(() => {
-    if (selectedStoreId && stores.some((store) => store.id === selectedStoreId)) {
-      void Promise.resolve().then(() => void loadOrders());
-    }
-  }, [loadOrders, selectedStoreId, stores]);
   useFocusEffect(useCallback(() => {
     let active = true;
     void (async () => {
       try {
         const token = await getToken();
         if (!token) return;
+        if (selectedStoreId && stores.some((store) => store.id === selectedStoreId)) await loadOrders();
+      } catch {
+        // loadOrders presents its own error state.
+      }
+      try {
+        const token = await getToken();
+        if (!token) return;
         const result = await fetchStoreNotifications(token);
         if (!active) return;
         setNotifications(result.notifications);
-        const viewed = await markStoreNotificationsViewed(token, { notificationIds: result.notifications.map((notification) => notification.id) });
-        if (active) {
-          setNotifications((current) => current.map((notification) => ({ ...notification, viewed: true })));
-          setUnreadOrderCount(viewed.activeNotificationsCount);
-        }
       } catch {
-        // Keep the last known notification list and badge if the request fails.
+        // Keep the last known notification list if refresh fails.
       }
     })();
     return () => { active = false; };
-  }, [getToken, setUnreadOrderCount]));
+  }, [getToken, loadOrders, selectedStoreId, stores]));
 
   const dismissNotification = async (notificationId: string) => {
     setDismissingNotificationId(notificationId);
@@ -111,9 +125,12 @@ export default function SupermarketOrdersScreen() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Your session could not be verified. Sign in again.");
-      const result = await dismissStoreNotification(token, notificationId);
+      await dismissStoreNotification(token, notificationId);
       setNotifications((current) => current.filter((notification) => notification.id !== notificationId));
-      setUnreadOrderCount(result.activeNotificationsCount);
+      if (selectedStoreId) {
+        const summary = await fetchDashboardSummary(token, selectedStoreId);
+        setUnreadOrderCount(summary.summary.activeNotificationsCount);
+      }
     } catch (dismissError) {
       setError(apiMessage(dismissError));
     } finally {

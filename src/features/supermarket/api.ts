@@ -37,6 +37,7 @@ export type ManagedProduct = {
 export type DashboardSummary = {
   totalOrders: number;
   newOrdersCount: number;
+  activeNotificationsCount: number;
   unreadNotificationsCount: number;
   awaitingFulfilmentOrders: number;
   preparingOrders: number;
@@ -53,8 +54,8 @@ export type StoreNotification = {
   storeId: string;
   subOrderNumber: string;
   type: "new_paid_order";
-  created_at: string;
-  viewed: boolean;
+  createdAt: string;
+  isRead: boolean;
 };
 
 export type StoreRecentOrder = {
@@ -125,9 +126,9 @@ export async function fetchStoreNotifications(token: string) {
   return apiRequest<{ notifications: StoreNotification[] }>("/api/stores/mine/notifications", { token });
 }
 
-export async function markStoreNotificationsViewed(token: string, input: { notificationIds?: string[]; subOrderNumbers?: string[] }) {
+export async function markStoreNotificationsViewed(token: string, orderReferences: string[]) {
   return apiRequest<{ updatedCount: number; activeNotificationsCount: number }>(
-    "/api/stores/mine/notifications/viewed", { token, method: "POST", body: input },
+    "/api/stores/mine/notifications/viewed", { token, method: "POST", body: { orderReferences } },
   );
 }
 

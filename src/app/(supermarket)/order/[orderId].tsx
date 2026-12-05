@@ -9,7 +9,7 @@ import { Icon } from "../../../components/ui/Icon";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { BottomSheet } from "../../../components/ui/WorkflowComponents";
 import { apiBaseUrl } from "../../../features/api/client";
-import { apiMessage, fetchStoreOrder, markStoreNotificationsViewed, regenerateStorePickupCode, reportStoreCannotFulfil, reportStoreItemUnavailable, reportStorePickupIssue, updateStoreOrderStatus, type StoreOrder } from "../../../features/supermarket/api";
+import { apiMessage, fetchDashboardSummary, fetchStoreOrder, markStoreNotificationsViewed, regenerateStorePickupCode, reportStoreCannotFulfil, reportStoreItemUnavailable, reportStorePickupIssue, updateStoreOrderStatus, type StoreOrder } from "../../../features/supermarket/api";
 import { useSupermarketStore } from "../../../features/supermarket/store";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 import QRCode from "react-native-qrcode-svg";
@@ -73,16 +73,16 @@ export default function SupermarketOrderDetailsScreen() {
     void (async () => {
       try {
         const token = await getToken();
-        if (!token) return;
-        if (!orderId) return;
-        const result = await markStoreNotificationsViewed(token, { subOrderNumbers: [orderId] });
-        if (active) setUnreadOrderCount(result.activeNotificationsCount);
+        if (!token || !storeId || !orderId) return;
+        await markStoreNotificationsViewed(token, [orderId]);
+        const summary = await fetchDashboardSummary(token, storeId);
+        if (active) setUnreadOrderCount(summary.summary.activeNotificationsCount);
       } catch {
         // Keep the last known badge count if the read request fails.
       }
     })();
     return () => { active = false; };
-  }, [getToken, setUnreadOrderCount]);
+  }, [getToken, orderId, setUnreadOrderCount, storeId]);
 
   const nextAction = useMemo(() => order ? nextStatusByCurrent[order.status] : undefined, [order]);
   const paymentIsVerified = order?.paymentStatus === "paid";
