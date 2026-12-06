@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { StatusBar } from "expo-status-bar";
@@ -31,7 +31,7 @@ function SplashContent({
   ready: boolean;
 }) {
   const router = useRouter();
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     if (!ready) return;

@@ -58,6 +58,14 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Go-Shopper uses your microphone to recognize store names for voice search.",
+          "speechRecognitionPermission": "Go-Shopper uses speech recognition to convert a spoken store name into a search query.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox", "com.google.android.tts"]
+        }
       ]
     ],
     "experiments": {

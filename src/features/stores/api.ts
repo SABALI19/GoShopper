@@ -37,6 +37,23 @@ function toStoreInfo(store: StoreDto): StoreInfo {
   };
 }
 
+export type PublicStorePage = {
+  stores: StoreInfo[];
+  categories: string[];
+  page: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+  isApproximate: boolean;
+};
+
+export async function fetchStorePage({ page, limit, q, category }: { page: number; limit: number; q?: string; category?: string }): Promise<PublicStorePage | null> {
+  if (!apiBaseUrl) return null;
+  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(q ? { q } : {}), ...(category ? { category } : {}) });
+  const result = await apiRequest<Omit<PublicStorePage, "stores"> & { stores: StoreDto[] }>(`/api/stores?${query.toString()}`);
+  return { ...result, stores: result.stores.map(toStoreInfo) };
+}
+
 export async function fetchStores(): Promise<StoreInfo[] | null> {
   if (!apiBaseUrl) return null;
   const result = await apiRequest<{ stores: StoreDto[] }>("/api/stores");
