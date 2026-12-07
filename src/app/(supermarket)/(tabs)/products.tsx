@@ -12,6 +12,7 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { BottomSheet, ListCard, SectionCard, SkeletonCard, StatTile, StatusChip } from "../../../components/ui/WorkflowComponents";
 import { darkColors, radius, spacing, typography } from "../../../theme";
+import { formatKoboAsNaira, koboToNairaInput, nairaToKobo } from "../../../features/supermarket/money";
 
 type Draft = { name: string; description: string; category: string; price: string; stock: string; unitType: "unit" | "weight"; unitLabel: string; barcode: string; isAvailable: boolean };
 const blankDraft: Draft = { name: "", description: "", category: "", price: "", stock: "", unitType: "unit", unitLabel: "each", barcode: "", isAvailable: true };
@@ -67,8 +68,8 @@ export default function SupermarketProductsScreen() {
 
   useEffect(() => { const timer = setTimeout(() => void load(), search ? 250 : 0); return () => clearTimeout(timer); }, [load, search]);
   const openNew = () => { router.setParams({ addNew: undefined }); setEditing(null); setDraft(blankDraft); setImageUri(""); setDraftError(""); setSheetOpen(true); };
-  const openEdit = (product: ManagedProduct) => { setEditing(product); setDraft({ name: product.name, description: product.description || "", category: product.category, price: String((product.priceKobo / 100).toFixed(2)), stock: String(product.stockQuantity), unitType: product.unitType || "unit", unitLabel: product.unitLabel || "each", barcode: product.barcode || "", isAvailable: product.isAvailable }); setImageUri(""); setDraftError(""); setSheetOpen(true); };
-  const openQuickEdit = (product: ManagedProduct) => { setQuickEdit(product); setQuickPrice(String((product.priceKobo / 100).toFixed(2))); setQuickStock(String(product.stockQuantity)); setQuickError(""); };
+  const openEdit = (product: ManagedProduct) => { setEditing(product); setDraft({ name: product.name, description: product.description || "", category: product.category, price: koboToNairaInput(product.priceKobo), stock: String(product.stockQuantity), unitType: product.unitType || "unit", unitLabel: product.unitLabel || "each", barcode: product.barcode || "", isAvailable: product.isAvailable }); setImageUri(""); setDraftError(""); setSheetOpen(true); };
+  const openQuickEdit = (product: ManagedProduct) => { setQuickEdit(product); setQuickPrice(koboToNairaInput(product.priceKobo)); setQuickStock(String(product.stockQuantity)); setQuickError(""); };
 
   const chooseImage = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -84,16 +85,16 @@ export default function SupermarketProductsScreen() {
 
   const save = async () => {
     setDraftError("");
-    const price = Number(draft.price);
+    const priceKobo = nairaToKobo(draft.price);
     const stock = Number(draft.stock);
     if (!draft.name.trim() || !draft.category.trim()) return setDraftError("Product name and category are required.");
-    if (!/^\d+(\.\d{1,2})?$/.test(draft.price) || !Number.isSafeInteger(Math.round(price * 100))) return setDraftError("Enter a valid price in naira, up to two decimal places.");
+    if (priceKobo === null) return setDraftError("Enter a valid price in naira, up to two decimal places.");
     if (!/^\d+$/.test(draft.stock) || !Number.isSafeInteger(stock)) return setDraftError("Stock must be a whole number zero or higher.");
     if (!selectedStoreId) return setDraftError("Select an approved store before editing products.");
     setSaving(true);
     try {
       const token = await getToken(); if (!token) throw new Error("Your session expired. Sign in again.");
-      const data = { name: draft.name.trim(), description: draft.description.trim(), category: draft.category.trim(), priceKobo: Math.round(price * 100), stockQuantity: stock, unitType: draft.unitType, unitLabel: draft.unitLabel.trim() || (draft.unitType === "weight" ? "kg" : "each"), barcode: draft.barcode.trim(), isAvailable: draft.isAvailable };
+      const data = { name: draft.name.trim(), description: draft.description.trim(), category: draft.category.trim(), priceKobo, stockQuantity: stock, unitType: draft.unitType, unitLabel: draft.unitLabel.trim() || (draft.unitType === "weight" ? "kg" : "each"), barcode: draft.barcode.trim(), isAvailable: draft.isAvailable };
       const result = editing ? await updateProduct(token, selectedStoreId, editing.id, data) : await createProduct(token, selectedStoreId, data);
       if (imageUri) await uploadProductImage(token, selectedStoreId, result.product.productKey || result.product.id, imageUri);
       setSheetOpen(false); router.setParams({ addNew: undefined }); await load();
@@ -110,12 +111,11 @@ export default function SupermarketProductsScreen() {
   const saveQuickEdit = async () => {
     setQuickError("");
     if (!quickSheetProduct || !selectedStoreId) return setQuickError("Select an approved store before editing inventory.");
-    const priceInput = quickPrice ?? (quickSheetProduct.priceKobo / 100).toFixed(2);
+    const priceInput = quickPrice ?? koboToNairaInput(quickSheetProduct.priceKobo);
     const stockInput = quickStock ?? String(quickSheetProduct.stockQuantity);
-    const priceNaira = Number(priceInput);
-    const priceKobo = Math.round(priceNaira * 100);
+    const priceKobo = nairaToKobo(priceInput);
     const stockQuantity = Number(stockInput);
-    if (!/^\d+(\.\d{1,2})?$/.test(priceInput) || !Number.isSafeInteger(priceKobo) || priceKobo < 0) return setQuickError("Enter a valid price in naira, up to two decimal places.");
+    if (priceKobo === null) return setQuickError("Enter a valid price in naira, up to two decimal places.");
     if (!/^\d+$/.test(stockInput) || !Number.isSafeInteger(stockQuantity) || stockQuantity < 0) return setQuickError("Stock must be a whole number zero or higher.");
     setSaving(true);
     try { const token = await getToken(); if (!token) throw new Error("Your session expired. Sign in again."); await updateProduct(token, selectedStoreId, quickSheetProduct.id, { priceKobo, stockQuantity }); setQuickEdit(null); setQuickPrice(null); setQuickStock(null); router.setParams({ quickEdit: undefined, lowStock: undefined }); await load(); }
@@ -176,7 +176,7 @@ export default function SupermarketProductsScreen() {
 function field(label: string, value: string, onChangeText: (value: string) => void, keyboardType: "default" | "decimal-pad" | "number-pad" = "default", multiline = false) {
   return <View style={styles.field}><Text style={styles.meta}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} keyboardType={keyboardType} multiline={multiline} placeholderTextColor={darkColors.placeholder} style={[styles.input, multiline && styles.multiline]} /></View>;
 }
-function formatNaira(kobo: number) { return `₦${(kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+function formatNaira(kobo: number) { return formatKoboAsNaira(kobo); }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: darkColors.background }, page: { padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.sm },

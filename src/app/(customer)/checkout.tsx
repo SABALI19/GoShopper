@@ -18,8 +18,10 @@ import { Icon, type IconName } from "../../components/ui/Icon";
 import { RefreshableScrollView } from "../../components/ui/RefreshableScrollView";
 import { apiBaseUrl } from "../../features/api/client";
 import { useCartStore } from "../../features/cart/store";
+import { formatKoboAsNaira } from "../../features/supermarket/money";
 import {
   createCustomerOrder,
+  getFreshQuoteFromError,
   getCheckoutIssues,
   getOrderErrorMessage,
   requestCheckoutQuote,
@@ -119,6 +121,7 @@ export default function CheckoutScreen() {
       if (!token) throw new Error("Your session could not be verified. Sign in again, then retry.");
       const request = {
         items: requestItems,
+        quoteToken: "",
         delivery: { fullName: fullName.trim(), address: address.trim(), phone: phone.trim() },
       };
       const latestQuote = await requestCheckoutQuote(token, requestItems);
@@ -132,6 +135,7 @@ export default function CheckoutScreen() {
         setError("Prices or fees changed. Review the verified total below, then tap Place Order again to confirm.");
         return;
       }
+      request.quoteToken = latestQuote.quoteToken;
 
       const idempotencyKey = await getOrderAttemptKey(request);
       const result = await createCustomerOrder(token, request, idempotencyKey);
@@ -139,9 +143,11 @@ export default function CheckoutScreen() {
       clearCart();
       router.replace({ pathname: "/(customer)/payment", params: { orderId: result.order.orderNumber } });
     } catch (requestError) {
+      const freshQuote = getFreshQuoteFromError(requestError);
+      if (freshQuote) setQuote(freshQuote);
       setError(getOrderErrorMessage(requestError));
       setIssues(getCheckoutIssues(requestError));
-      if (requestError && typeof requestError === "object" && "status" in requestError && requestError.status === 409) {
+      if (!freshQuote && requestError && typeof requestError === "object" && "status" in requestError && requestError.status === 409) {
         await refreshQuote();
       }
     } finally {
@@ -282,7 +288,7 @@ function sameQuotePrices(left: CheckoutQuote, right: CheckoutQuote) {
 }
 
 function formatNaira(amountKobo: number) {
-  return `₦${(amountKobo / 100).toLocaleString("en-NG")}`;
+  return formatKoboAsNaira(amountKobo, 0);
 }
 
 const styles = StyleSheet.create({

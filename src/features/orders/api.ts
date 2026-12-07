@@ -22,6 +22,7 @@ export type CheckoutQuoteStore = {
 };
 
 export type CheckoutQuote = {
+  quoteToken: string;
   stores: CheckoutQuoteStore[];
   multiStoreMinimumKobo: number;
   merchandiseSubtotalKobo: number;
@@ -144,6 +145,7 @@ export async function fetchCustomerPaymentStatus(token: string, orderReference: 
 
 export type OrderRequest = {
   items: CheckoutItemInput[];
+  quoteToken: string;
   delivery: { fullName: string; address: string; phone: string };
 };
 
@@ -224,7 +226,10 @@ export function getOrderErrorMessage(error: unknown) {
   if (apiError?.status === 401 || apiError?.status === 403) return "Your session could not be verified. Sign in again, then retry.";
   if (apiError?.code === "ORDER_CREATE_FAILED") return "We could not place your order. Please try again.";
   if (apiError?.code === "PAYMENT_REQUEST_FAILED") return "We could not complete this payment request. Please try again.";
-  if (["MULTI_STORE_MINIMUM_NOT_MET", "STOCK_CHANGED", "CART_VALIDATION_FAILED"].includes(apiError?.code || "")) {
+  if (apiError?.code === "PRICE_CHANGED") return "Some prices changed. The updated quote is shown below. Review it and tap Place Order again to confirm.";
+  if (apiError?.code === "QUOTE_EXPIRED") return "Your quote expired. Review the latest prices and try again.";
+  if (apiError?.code === "MAX_QUANTITY_PER_LINE_EXCEEDED" || apiError?.code === "MAX_ORDER_TOTAL_EXCEEDED") return typeof apiError.message === "string" ? apiError.message : "This order is above the checkout limit.";
+  if (["MULTI_STORE_MINIMUM_NOT_MET", "STOCK_CHANGED", "CART_VALIDATION_FAILED", "STORE_UNAVAILABLE"].includes(apiError?.code || "")) {
     return typeof apiError?.message === "string" ? apiError.message : "Review your cart and try again.";
   }
   const knownPaymentCodes = new Set([
@@ -235,6 +240,12 @@ export function getOrderErrorMessage(error: unknown) {
   if (apiError?.code && knownPaymentCodes.has(apiError.code) && typeof apiError.message === "string") return apiError.message;
   if (apiError?.status && apiError.status >= 500) return "We could not complete your request. Please try again.";
   return "We couldn't reach the Go-Shopper service. Check your connection and try again.";
+}
+
+export function getFreshQuoteFromError(error: unknown): CheckoutQuote | null {
+  if (!error || typeof error !== "object" || !("payload" in error)) return null;
+  const quote = (error.payload as { quote?: CheckoutQuote } | undefined)?.quote;
+  return quote && typeof quote.quoteToken === "string" ? quote : null;
 }
 
 export function getCheckoutIssues(error: unknown) {
