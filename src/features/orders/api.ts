@@ -1,4 +1,4 @@
-import { apiRequest } from "../api/client";
+import { apiRequest, type ApiError } from "../api/client";
 
 export type CheckoutItemInput = {
   storeId: string;
@@ -220,12 +220,20 @@ export async function submitCustomerActionDecision(token: string, orderId: strin
 }
 
 export function getOrderErrorMessage(error: unknown) {
-  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") {
-    const status = "status" in error ? error.status : undefined;
-    if (status === 401 || status === 403) return "Your session could not be verified. Sign in again, then retry.";
-    if (status === 409) return error.message;
-    return error.message;
+  const apiError = error && typeof error === "object" ? error as ApiError : null;
+  if (apiError?.status === 401 || apiError?.status === 403) return "Your session could not be verified. Sign in again, then retry.";
+  if (apiError?.code === "ORDER_CREATE_FAILED") return "We could not place your order. Please try again.";
+  if (apiError?.code === "PAYMENT_REQUEST_FAILED") return "We could not complete this payment request. Please try again.";
+  if (["MULTI_STORE_MINIMUM_NOT_MET", "STOCK_CHANGED", "CART_VALIDATION_FAILED"].includes(apiError?.code || "")) {
+    return typeof apiError?.message === "string" ? apiError.message : "Review your cart and try again.";
   }
+  const knownPaymentCodes = new Set([
+    "PAYMENTS_NOT_CONFIGURED", "PAYMENTS_DISABLED", "ORDER_EXPIRED", "ORDER_NOT_PAYABLE",
+    "PAYMENT_NEEDS_REFUND", "PAYMENT_INITIALIZATION_IN_PROGRESS", "PAYMENT_INITIALIZATION_FAILED",
+    "PAYMENT_INITIALIZATION_UNCERTAIN", "ORDER_ALREADY_PAID", "CUSTOMER_EMAIL_REQUIRED",
+  ]);
+  if (apiError?.code && knownPaymentCodes.has(apiError.code) && typeof apiError.message === "string") return apiError.message;
+  if (apiError?.status && apiError.status >= 500) return "We could not complete your request. Please try again.";
   return "We couldn't reach the Go-Shopper service. Check your connection and try again.";
 }
 
@@ -235,11 +243,19 @@ export function getCheckoutIssues(error: unknown) {
   if (!Array.isArray(payload?.issues)) return [];
   return payload.issues.flatMap((issue) => {
     if (!issue || typeof issue !== "object") return [];
-    const value = issue as { storeId?: unknown; productId?: unknown; message?: unknown };
+    const value = issue as { storeId?: unknown; productId?: unknown; code?: unknown };
+    const messages: Record<string, string> = {
+      STORE_NOT_FOUND: "This supermarket could not be found.",
+      STORE_UNAVAILABLE: "This supermarket is currently unavailable for checkout.",
+      PRODUCT_NOT_IN_STORE: "This product is not available in the selected supermarket.",
+      PRODUCT_UNAVAILABLE: "This product is currently unavailable.",
+      INSUFFICIENT_STOCK: "There is not enough stock to fulfill the requested quantity.",
+    };
+    if (typeof value.code !== "string" || !messages[value.code]) return [];
     return [{
       ...(typeof value.storeId === "string" ? { storeId: value.storeId } : {}),
       ...(typeof value.productId === "string" ? { productId: value.productId } : {}),
-      message: typeof value.message === "string" ? value.message : "This item needs attention.",
+      message: messages[value.code],
     }];
   });
 }
