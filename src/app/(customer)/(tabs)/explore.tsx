@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   Pressable,
@@ -16,6 +16,7 @@ import { Icon } from "../../../components/ui/Icon";
 import { CustomerBrandHeader } from "../../../components/navigation/CustomerBrandHeader";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { StoreCard } from "../../../components/ui/StoreCard";
+import { openVoiceSearchSettings, VoiceSearchButton, type VoiceSearchState } from "../../../components/ui/VoiceSearchButton";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 import { stores } from "../../../features/stores/data";
 import { fetchStores } from "../../../features/stores/api";
@@ -44,7 +45,9 @@ const exploreCategories = [
 export default function ExploreScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const searchInputRef = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
+  const [voiceState, setVoiceState] = useState<VoiceSearchState>({ listening: false });
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [remoteStores, setRemoteStores] = useState<StoreInfo[] | null>(null);
@@ -85,19 +88,24 @@ export default function ExploreScreen() {
         <CustomerBrandHeader />
         <View style={styles.searchRow}>
           <View style={styles.searchBox}>
-            <Icon color={darkColors.mutedText} name="search" size={spacing.exploreSearchIconSize} />
+            <Pressable accessibilityLabel="Focus search" accessibilityRole="button" onPress={() => searchInputRef.current?.focus()}>
+              <Icon color={darkColors.mutedText} name="search" size={spacing.exploreSearchIconSize} />
+            </Pressable>
             <TextInput
               accessibilityLabel="Search stores or items"
               onChangeText={setQuery}
               placeholder="Search stores or items"
               placeholderTextColor={darkColors.mutedText}
+              ref={searchInputRef}
               returnKeyType="search"
               style={styles.searchInput}
               value={query}
             />
-            <Pressable accessibilityLabel="Voice search" accessibilityRole="button" style={styles.micButton}>
-              <Icon color={darkColors.mutedText} name="mic" size={spacing.md} />
-            </Pressable>
+            <VoiceSearchButton
+              onFinalResult={setQuery}
+              onInterimResult={setQuery}
+              onStateChange={setVoiceState}
+            />
           </View>
           <Pressable
             accessibilityLabel="Show filters"
@@ -108,6 +116,13 @@ export default function ExploreScreen() {
             <Icon color={darkColors.white} name="filter" size={spacing.lg} />
           </Pressable>
         </View>
+        {voiceState.listening ? <Text accessibilityLiveRegion="polite" style={styles.voiceListening}>Listening...</Text> : null}
+        {voiceState.message ? <View style={styles.voiceMessageRow}>
+          <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.voiceMessage}>{voiceState.message}</Text>
+          {voiceState.canOpenSettings ? <Pressable accessibilityRole="button" onPress={() => void openVoiceSearchSettings()} style={styles.voiceSettingsButton}>
+            <Text style={styles.voiceSettingsText}>Open settings</Text>
+          </Pressable> : null}
+        </View> : null}
 
         {filtersVisible ? (
           <ScrollView contentContainerStyle={styles.filters} horizontal showsHorizontalScrollIndicator={false}>
@@ -186,10 +201,14 @@ export default function ExploreScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: darkColors.background },
   page: { paddingHorizontal: spacing.explorePageInset, paddingTop: spacing.md, paddingBottom: spacing.xl },
-  searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.exploreSearchGap },
+  searchRow: { marginTop: "10%", flexDirection: "row", alignItems: "center", gap: spacing.exploreSearchGap },
   searchBox: { flex: 1, height: spacing.exploreSearchHeight, paddingHorizontal: spacing.md, flexDirection: "row", alignItems: "center", gap: spacing.sm, borderRadius: radius.search, backgroundColor: darkColors.inputSurface },
   searchInput: { flex: 1, ...typography.input, color: darkColors.white, paddingVertical: 0 },
-  micButton: { padding: spacing.xxs },
+  voiceListening: { ...typography.homeCaption, color: darkColors.primary },
+  voiceMessageRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  voiceMessage: { ...typography.homeCaption, flex: 1, color: darkColors.error },
+  voiceSettingsButton: { padding: spacing.xxs },
+  voiceSettingsText: { ...typography.homeCaption, color: darkColors.primary },
   filterButton: { width: spacing.exploreFilterSize, height: spacing.exploreFilterSize, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, backgroundColor: darkColors.primary },
   filters: { gap: spacing.xs, paddingTop: spacing.sm },
   filterPill: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.round, backgroundColor: darkColors.inputSurface },

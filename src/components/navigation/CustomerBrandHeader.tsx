@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Text, View, StyleSheet } from "react-native";
 import { GoShopperBag } from "../GoShopperBag";
-import { darkColors, radius, shadows, spacing, typography } from "../../theme";
+import { darkColors, spacing, typography } from "../../theme";
 
 export function CustomerBrandHeader({ action }: { action?: ReactNode }) {
   return (
@@ -19,11 +19,7 @@ export function CustomerBrandHeader({ action }: { action?: ReactNode }) {
 
 const styles = StyleSheet.create({
   shell: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: darkColors.brandHeaderBorder,
-    backgroundColor: darkColors.brandHeaderSurface,
-    ...shadows.card,
+    backgroundColor: "transparent",
   },
   header: {
     minHeight: spacing.xxl,
