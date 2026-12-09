@@ -153,6 +153,11 @@ export type StoreOrder = {
   storeName: string;
   items: StoreOrderItem[];
   merchandiseSubtotalKobo: number;
+  commissionBasisPoints?: number;
+  commissionAmountKobo?: number;
+  netMerchandiseKobo?: number;
+  storeShareKobo?: number;
+  commissionFinalizedAt?: string | null;
   deliveryFeeKobo: number;
   serviceFeeKobo: number;
   totalKobo: number;

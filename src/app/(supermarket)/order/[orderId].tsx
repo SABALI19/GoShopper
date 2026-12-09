@@ -250,6 +250,14 @@ export default function SupermarketOrderDetailsScreen() {
           <SummaryRow label="Allocated delivery fee" value={formatNaira(order.deliveryFeeKobo)} />
           <SummaryRow label="Allocated service fee" value={formatNaira(order.serviceFeeKobo)} />
           <SummaryRow label="Store total" value={formatNaira(order.totalKobo)} strong />
+          {Number.isSafeInteger(order.commissionBasisPoints) ? <>
+            <Text style={styles.infoText}>Commission applies to merchandise only; delivery and service fees are excluded.</Text>
+            <SummaryRow label="Commission rate" value={`${(order.commissionBasisPoints! / 100).toFixed(2)}%`} />
+            <SummaryRow label="Commission" value={formatNaira(order.commissionAmountKobo ?? 0)} />
+            <SummaryRow label="Net merchandise" value={formatNaira(order.netMerchandiseKobo ?? Math.max(0, order.merchandiseSubtotalKobo - (order.commissionAmountKobo ?? 0)))} />
+            <SummaryRow label="Store share" value={formatNaira(order.storeShareKobo ?? 0)} strong />
+            <SummaryRow label="Commission status" value={order.commissionFinalizedAt ? "Finalized" : "Pending delivery"} />
+          </> : null}
         </View>
 
         {order.customerAction?.reason ? <View style={styles.actionNotice}>
