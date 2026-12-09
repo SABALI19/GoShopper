@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../../components/ui/Icon";
 import { darkColors, radius, spacing, typography } from "../../../theme";
@@ -37,6 +37,7 @@ export default function CustomerTabsLayout() {
             paddingBottom: Math.max(insets.bottom, spacing.xs),
           },
         ],
+        tabBarButton: (props) => <Pressable {...props} android_ripple={{ color: "transparent" }} />,
         tabBarItemStyle: styles.tabItem,
         tabBarLabelStyle: styles.tabLabel,
         sceneStyle: styles.scene,

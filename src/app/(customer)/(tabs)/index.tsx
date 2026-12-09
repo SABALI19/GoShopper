@@ -193,12 +193,12 @@ const styles = StyleSheet.create({
   },
   pageContent: {
     paddingHorizontal: spacing.homePageInset,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.md,
     paddingBottom: spacing.xl,
   },
   searchBox: {
     height: spacing.homeSearchHeight,
-    marginTop: spacing.homeSearchTop,
+    marginTop: `${spacing.customerSearchHeaderGapPercent}%`,
     paddingHorizontal: spacing.md,
     flexDirection: "row",
     alignItems: "center",

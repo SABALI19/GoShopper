@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { StyleSheet } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { Icon, type IconName } from "../../../components/ui/Icon";
 import { useSupermarketStore } from "../../../features/supermarket/store";
 import { darkColors, radius, spacing, typography } from "../../../theme";
@@ -15,6 +15,7 @@ export default function SupermarketTabsLayout() {
     tabBarActiveTintColor: darkColors.primary,
     tabBarInactiveTintColor: darkColors.tabInactive,
     tabBarStyle: styles.tabBar,
+    tabBarButton: (props) => <Pressable {...props} android_ripple={{ color: "transparent" }} />,
     tabBarLabelStyle: styles.label,
     sceneStyle: styles.scene,
   }}>

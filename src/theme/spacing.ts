@@ -33,7 +33,7 @@ export const spacing = {
   signupButtonTop: 10,
   homePageInset: 16,
   homeSearchHeight: 46,
-  homeSearchTop: 20,
+  customerSearchHeaderGapPercent: 10,
   homeCategoryTop: 20,
   homeOfferTop: 20,
   homeStoreSectionTop: 38,

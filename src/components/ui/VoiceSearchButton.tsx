@@ -17,11 +17,12 @@ type VoiceSearchButtonProps = {
   onInterimResult: (text: string) => void;
   onFinalResult: (text: string) => void;
   onStateChange?: (state: VoiceSearchState) => void;
+  variant?: "default" | "inline";
 };
 
 const idleState: VoiceSearchState = { listening: false };
 
-export function VoiceSearchButton({ onInterimResult, onFinalResult, onStateChange }: VoiceSearchButtonProps) {
+export function VoiceSearchButton({ onInterimResult, onFinalResult, onStateChange, variant = "default" }: VoiceSearchButtonProps) {
   const [voiceState, setVoiceState] = useState(idleState);
   const [explanationVisible, setExplanationVisible] = useState(false);
   const [permissionRequested, setPermissionRequested] = useState(false);
@@ -242,10 +243,10 @@ export function VoiceSearchButton({ onInterimResult, onFinalResult, onStateChang
       accessibilityRole="button"
       accessibilityState={{ busy: voiceState.listening, selected: voiceState.listening }}
       onPress={() => void onPress()}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+      style={({ pressed }) => [variant === "inline" ? styles.inlineButton : styles.button, variant !== "inline" && pressed && styles.pressed]}
     >
       <Animated.View style={{ transform: [{ scale: pulse }] }}>
-        <Icon color={voiceState.listening ? darkColors.white : darkColors.mutedText} name="mic" size={spacing.lg} />
+        <Icon color={voiceState.listening ? darkColors.white : darkColors.mutedText} name="mic" size={variant === "inline" ? spacing.md : spacing.lg} />
       </Animated.View>
     </Pressable>
     <BottomSheet visible={explanationVisible} title="Search with your voice" onClose={() => setExplanationVisible(false)}>
@@ -265,6 +266,7 @@ export async function openVoiceSearchSettings() {
 
 const styles = StyleSheet.create({
   button: { width: spacing.voiceSearchButtonSize, height: spacing.voiceSearchButtonSize, alignItems: "center", justifyContent: "center", borderRadius: radius.round, backgroundColor: darkColors.darkTint },
+  inlineButton: { width: spacing.voiceSearchButtonSize, height: spacing.voiceSearchButtonSize, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
   pressed: { opacity: 0.78 },
   explanation: { ...typography.storeBody, color: darkColors.text },
 });

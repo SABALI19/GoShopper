@@ -105,6 +105,7 @@ export default function ExploreScreen() {
               onFinalResult={setQuery}
               onInterimResult={setQuery}
               onStateChange={setVoiceState}
+              variant="inline"
             />
           </View>
           <Pressable
@@ -201,7 +202,7 @@ export default function ExploreScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: darkColors.background },
   page: { paddingHorizontal: spacing.explorePageInset, paddingTop: spacing.md, paddingBottom: spacing.xl },
-  searchRow: { marginTop: "10%", flexDirection: "row", alignItems: "center", gap: spacing.exploreSearchGap },
+  searchRow: { marginTop: `${spacing.customerSearchHeaderGapPercent}%`, flexDirection: "row", alignItems: "center", gap: spacing.exploreSearchGap },
   searchBox: { flex: 1, height: spacing.exploreSearchHeight, paddingHorizontal: spacing.md, flexDirection: "row", alignItems: "center", gap: spacing.sm, borderRadius: radius.search, backgroundColor: darkColors.inputSurface },
   searchInput: { flex: 1, ...typography.input, color: darkColors.white, paddingVertical: 0 },
   voiceListening: { ...typography.homeCaption, color: darkColors.primary },
