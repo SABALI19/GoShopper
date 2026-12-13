@@ -1,12 +1,13 @@
 import { Tabs } from "expo-router";
-import { Pressable, StyleSheet } from "react-native";
+import { type Ref } from "react";
+import { Pressable, StyleSheet, type View } from "react-native";
 import { Icon, type IconName } from "../../../components/ui/Icon";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 
 function TabIcon({ name, focused }: { name: IconName; focused: boolean }) { return <Icon name={name} size={spacing.tabIconSize} color={focused ? darkColors.primary : darkColors.tabInactive} />; }
 
 export default function AdminTabsLayout() {
-  return <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: darkColors.primary, tabBarInactiveTintColor: darkColors.tabInactive, tabBarStyle: styles.bar, tabBarButton: (props) => <Pressable {...props} android_ripple={{ color: "transparent" }} />, tabBarLabelStyle: styles.label, sceneStyle: styles.scene }}>
+  return <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: darkColors.primary, tabBarInactiveTintColor: darkColors.tabInactive, tabBarStyle: styles.bar, tabBarButton: ({ ref, ...props }) => <Pressable {...props} ref={ref as unknown as Ref<View>} android_ripple={{ color: "transparent" }} />, tabBarLabelStyle: styles.label, sceneStyle: styles.scene }}>
     <Tabs.Screen name="index" options={{ title: "Overview", tabBarIcon: ({ focused }) => <TabIcon name="home" focused={focused} /> }} />
     <Tabs.Screen name="applications" options={{ title: "Applications", tabBarIcon: ({ focused }) => <TabIcon name="orders" focused={focused} /> }} />
     <Tabs.Screen name="stores" options={{ title: "Stores", tabBarIcon: ({ focused }) => <TabIcon name="store" focused={focused} /> }} />
