@@ -7,6 +7,7 @@ export const DELIVERY_STATUSES = [
   "in_transit",
   "delivered",
   "failed",
+  "cancelled",
 ] as const;
 
 export const SUB_ORDER_STATUSES = [
