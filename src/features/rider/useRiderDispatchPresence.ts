@@ -12,6 +12,7 @@ const DEVICE_ID_KEY = "gs_rider_dispatch_device_v1";
 export async function prepareRiderDispatchPresence(token: string) {
   const permission = await Location.requestForegroundPermissionsAsync();
   if (permission.status !== "granted") throw new Error("Allow location while using Go-Shopper to receive nearby delivery offers.");
+  const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: true });
 
   const notificationPermission = await Notifications.getPermissionsAsync();
   const granted = notificationPermission.granted || (await Notifications.requestPermissionsAsync()).granted;
@@ -29,6 +30,7 @@ export async function prepareRiderDispatchPresence(token: string) {
       // Push is best-effort; offer polling remains available if push setup fails.
     }
   }
+  return { latitude: position.coords.latitude, longitude: position.coords.longitude, positionTimestamp: position.timestamp };
 }
 
 export function useRiderDispatchPresence(getToken: () => Promise<string | null>) {
@@ -48,7 +50,7 @@ export function useRiderDispatchPresence(getToken: () => Promise<string | null>)
         const permission = await Location.getForegroundPermissionsAsync();
         if (permission.status !== "granted") return;
         const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        await updateRiderLocation(token, position.coords.latitude, position.coords.longitude);
+        await updateRiderLocation(token, position.coords.latitude, position.coords.longitude, position.timestamp);
       } catch {
         // Location publication is retried on the next foreground interval.
       } finally {
@@ -57,7 +59,7 @@ export function useRiderDispatchPresence(getToken: () => Promise<string | null>)
     };
     const schedule = () => {
       if (timer) clearInterval(timer);
-      timer = foreground ? setInterval(() => void publish(), 15_000) : undefined;
+      timer = foreground ? setInterval(() => void publish(), 30_000) : undefined;
       if (foreground) void publish();
     };
     schedule();
