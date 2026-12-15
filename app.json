@@ -56,8 +56,10 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Go-Shopper uses your location while the rider app is open to find nearby delivery offers.",
-          "isAndroidBackgroundLocationEnabled": false,
-          "isIosBackgroundLocationEnabled": false
+          "locationAlwaysAndWhenInUsePermission": "Go-Shopper shares your location while you are online to receive delivery offers, including when the app is in the background. Location updates stop when you go offline.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true
         }
       ],
       "expo-notifications",

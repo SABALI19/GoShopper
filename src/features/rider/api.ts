@@ -2,6 +2,7 @@ import { apiRequest } from "../api/client";
 
 export type RiderDelivery = {
   id: string; parentOrderNumber: string; subOrderNumber: string; storeId: string; storeName: string;
+  orderingForSomeoneElse?: boolean; orderedByName?: string;
   status: string; assignedAt?: string | null; acceptedAt?: string | null; arrivedAt?: string | null; pickupConfirmed?: boolean;
   pickedUpAt?: string | null; dispatchedAt?: string | null; deliveredAt?: string | null;
   failedAt?: string | null; failureReason?: string; failureReasonCode?: string; failureCategory?: string; failureNote?: string; attentionNeeded?: boolean; attentionReason?: string; deliveryNotes?: string; riderNetKobo?: number;
@@ -11,11 +12,12 @@ export type RiderDelivery = {
 export type RiderProfile = { firstName: string; lastName: string; phone: string; vehicleType: string; approvalStatus: string; isOnline: boolean; isSuspended: boolean };
 export type RiderOffer = { id: string; deliveryId: string; parentOrderNumber: string; subOrderNumber: string; storeName: string; pickupArea: string; distanceMeters: number; expiresAt: string; riderNetKobo?: number };
 export async function fetchRiderProfile(token: string) { return apiRequest<{ profile: RiderProfile; activeDelivery: Pick<RiderDelivery, "id" | "parentOrderNumber" | "subOrderNumber" | "storeName" | "status"> | null; summary: { activeCount: number; completedCount: number; assignedCount: number } }>("/api/rider/profile", { token }); }
-export async function setRiderAvailability(token: string, isOnline: boolean, position?: { latitude: number; longitude: number; positionTimestamp: number }) { return apiRequest<{ profile: RiderProfile }>("/api/rider/availability", { token, method: "PATCH", body: { isOnline, ...(isOnline && position ? position : {}) } }); }
+export async function setRiderAvailability(token: string, isOnline: boolean, position?: { latitude: number; longitude: number; positionTimestamp: number; heading?: number }) { return apiRequest<{ profile: RiderProfile }>("/api/rider/availability", { token, method: "PATCH", body: { isOnline, ...(isOnline && position ? position : {}) } }); }
+export async function fetchRiderTrackingSettings(token: string) { return apiRequest<{ trackingUpdateIntervalSeconds: number; trackingUpdateDistanceMeters: number; riderLocationStalenessSeconds: number }>("/api/rider/tracking-settings", { token }); }
 export async function fetchRiderDeliveries(token: string) { return apiRequest<{ deliveries: RiderDelivery[]; page: number; limit: number; total: number }>("/api/rider/deliveries?limit=100", { token }); }
 export async function fetchRiderOffers(token: string) { return apiRequest<{ offers: RiderOffer[] }>("/api/rider/offers", { token }); }
 export async function respondToRiderOffer(token: string, offerId: string, action: "accept" | "decline") { return apiRequest<{ delivery?: RiderDelivery; offer?: { id: string; status: string } }>(`/api/rider/offers/${encodeURIComponent(offerId)}/${action}`, { token, method: "POST", body: {} }); }
-export async function updateRiderLocation(token: string, latitude: number, longitude: number, positionTimestamp: number) { return apiRequest<{ updatedAt: string }>("/api/rider/location", { token, method: "POST", body: { latitude, longitude, positionTimestamp } }); }
+export async function updateRiderLocation(token: string, latitude: number, longitude: number, positionTimestamp: number, heading?: number) { return apiRequest<{ updatedAt: string }>("/api/rider/location", { token, method: "POST", body: { latitude, longitude, positionTimestamp, ...(heading !== undefined ? { heading } : {}) } }); }
 export async function registerRiderPushToken(token: string, deviceId: string, expoPushToken: string, platform: "ios" | "android") { return apiRequest<{ registered: boolean }>("/api/rider/push-token", { token, method: "POST", body: { deviceId, expoPushToken, platform } }); }
 export async function removeRiderPushToken(token: string, deviceId: string) { return apiRequest<{ removed: boolean }>(`/api/rider/push-token/${encodeURIComponent(deviceId)}`, { token, method: "DELETE" }); }
 export async function fetchRiderDelivery(token: string, id: string) { return (await apiRequest<{ delivery: RiderDelivery }>(`/api/rider/deliveries/${encodeURIComponent(id)}`, { token })).delivery; }

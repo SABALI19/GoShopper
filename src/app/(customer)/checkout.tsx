@@ -6,13 +6,16 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
+  Switch,
 } from "react-native";
+import MapView, { Marker, type LatLng } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import { RefreshableScrollView } from "../../components/ui/RefreshableScrollView";
@@ -48,6 +51,10 @@ export default function CheckoutScreen() {
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [orderingForSomeoneElse, setOrderingForSomeoneElse] = useState(false);
+  const [mapPin, setMapPin] = useState<LatLng | null>(null);
+  const [mapDraft, setMapDraft] = useState<LatLng>({ latitude: 6.5244, longitude: 3.3792 });
+  const [mapVisible, setMapVisible] = useState(false);
   const [issues, setIssues] = useState<{ storeId?: string; productId?: string; message: string }[]>([]);
   const submitLock = useRef(false);
   const requestItems = useMemo<CheckoutItemInput[]>(() => lines.map(({ storeId, productId, quantity }) => ({
@@ -103,6 +110,10 @@ export default function CheckoutScreen() {
       setError("Complete your delivery details before placing the order.");
       return;
     }
+    if (!mapPin) {
+      setError("Confirm your delivery pin on the map before placing the order.");
+      return;
+    }
     if (!requestItems.length) {
       setError("Add items to your cart before placing an order.");
       return;
@@ -122,9 +133,10 @@ export default function CheckoutScreen() {
       const request = {
         items: requestItems,
         quoteToken: "",
-        delivery: { fullName: fullName.trim(), address: address.trim(), phone: phone.trim() },
+        orderingForSomeoneElse,
+        delivery: { fullName: fullName.trim(), address: address.trim(), phone: phone.trim(), location: { type: "Point" as const, coordinates: [mapPin.longitude, mapPin.latitude] as [number, number] } },
       };
-      const latestQuote = await requestCheckoutQuote(token, requestItems);
+      const latestQuote = await requestCheckoutQuote(token, requestItems, { delivery: request.delivery, orderingForSomeoneElse });
       if (!latestQuote.isEligible) {
         setQuote(latestQuote);
         setError(`Orders from multiple stores require at least ${formatNaira(latestQuote.multiStoreMinimumKobo)} in merchandise. Add ${formatNaira(latestQuote.amountRemainingKobo)} more to continue.`);
@@ -166,9 +178,10 @@ export default function CheckoutScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.keyboardLayout}>
         <RefreshableScrollView refreshAction={refreshQuote} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Text style={styles.sectionTitle}>Delivery Address</Text>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: orderingForSomeoneElse }} onPress={() => setOrderingForSomeoneElse((value) => !value)} style={styles.recipientToggle}><Text style={styles.recipientToggleText}>I’m ordering for someone else</Text><Switch value={orderingForSomeoneElse} onValueChange={setOrderingForSomeoneElse} trackColor={{ false: darkColors.border, true: darkColors.primary }} thumbColor={darkColors.white} /></Pressable>
           <View style={styles.addressFields}>
             <View style={styles.field}>
-              <Text style={styles.fieldLabel}>Full Name</Text>
+              <Text style={styles.fieldLabel}>{orderingForSomeoneElse ? "Recipient name" : "Full Name"}</Text>
               <TextInput autoCapitalize="words" onChangeText={setFullName} placeholder="Enter Full Name" placeholderTextColor={darkColors.placeholder} style={styles.input} value={fullName} />
             </View>
             <View style={styles.field}>
@@ -180,6 +193,7 @@ export default function CheckoutScreen() {
               <TextInput keyboardType="phone-pad" onChangeText={setPhone} placeholder="Enter Phone Number" placeholderTextColor={darkColors.placeholder} style={styles.input} value={phone} />
             </View>
           </View>
+          <View style={styles.pinCard}><Text style={styles.pinTitle}>Delivery pin</Text><Text style={styles.pinHint}>Enter the address above, then confirm the exact destination on the map. We never use your device location as the delivery destination.</Text><Pressable accessibilityRole="button" onPress={() => { setMapDraft(mapPin || { latitude: 6.5244, longitude: 3.3792 }); setMapVisible(true); }} style={styles.pinButton}><Text style={styles.pinButtonText}>{mapPin ? "Adjust confirmed pin" : "Choose destination on map"}</Text></Pressable>{mapPin ? <Text style={styles.pinCoordinates}>Pin confirmed · {mapPin.latitude.toFixed(5)}, {mapPin.longitude.toFixed(5)}</Text> : null}</View>
 
           <Text style={[styles.sectionTitle, styles.paymentHeading]}>Payment Method</Text>
           <Text style={styles.comingSoon}>You’ll complete payment securely with Paystack after confirming your order.</Text>
@@ -251,6 +265,9 @@ export default function CheckoutScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      <Modal visible={mapVisible} animationType="slide" onRequestClose={() => setMapVisible(false)}>
+        <SafeAreaView style={styles.mapModal} edges={["top", "bottom"]}><View style={styles.mapHeader}><Text style={styles.mapTitle}>Confirm destination</Text><Pressable onPress={() => setMapVisible(false)}><Text style={styles.mapClose}>Close</Text></Pressable></View><Text style={styles.mapHint}>Move the pin to the address you confirmed above.</Text><MapView style={styles.map} initialRegion={{ ...mapDraft, latitudeDelta: 0.025, longitudeDelta: 0.025 }} onPress={(event) => setMapDraft(event.nativeEvent.coordinate)} onRegionChangeComplete={(region) => setMapDraft({ latitude: region.latitude, longitude: region.longitude })}><Marker coordinate={mapDraft} draggable onDragEnd={(event) => setMapDraft(event.nativeEvent.coordinate)} /></MapView><Pressable onPress={() => { setMapPin(mapDraft); setMapVisible(false); }} style={styles.confirmPin}><Text style={styles.confirmPinText}>Confirm this pin</Text></Pressable></SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -305,6 +322,22 @@ const styles = StyleSheet.create({
   fieldLabel: { ...typography.storeBody, color: darkColors.mutedText },
   input: { ...typography.input, minHeight: spacing.loginFieldHeight, paddingHorizontal: spacing.md, borderWidth: spacing.progressDotSize / 4, borderColor: darkColors.inputBorder, borderRadius: radius.input, backgroundColor: darkColors.inputSurface, color: darkColors.white },
   addressInput: { height: spacing.checkoutAddressHeight, paddingTop: spacing.sm },
+  recipientToggle: { minHeight: spacing.buttonHeight, marginTop: spacing.md, paddingHorizontal: spacing.md, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: radius.sm, backgroundColor: darkColors.storeSurface },
+  recipientToggleText: { ...typography.storeBody, color: darkColors.white },
+  pinCard: { marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: darkColors.storeSurface, gap: spacing.xs },
+  pinTitle: { ...typography.storeBody, color: darkColors.white },
+  pinHint: { ...typography.storeCaption, color: darkColors.mutedText },
+  pinButton: { minHeight: spacing.buttonHeight, alignItems: "center", justifyContent: "center", borderRadius: radius.round, borderWidth: 1, borderColor: darkColors.primary },
+  pinButtonText: { ...typography.button, color: darkColors.primary },
+  pinCoordinates: { ...typography.storeCaption, color: darkColors.success },
+  mapModal: { flex: 1, padding: spacing.md, gap: spacing.sm, backgroundColor: darkColors.background },
+  mapHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  mapTitle: { ...typography.storeSection, color: darkColors.white },
+  mapClose: { ...typography.storeBody, color: darkColors.primary },
+  mapHint: { ...typography.storeCaption, color: darkColors.mutedText },
+  map: { flex: 1, borderRadius: radius.md },
+  confirmPin: { minHeight: spacing.buttonHeight, alignItems: "center", justifyContent: "center", borderRadius: radius.round, backgroundColor: darkColors.primary },
+  confirmPinText: { ...typography.button, color: darkColors.white },
   paymentHeading: { marginTop: spacing.checkoutSectionTop, marginBottom: spacing.xs },
   comingSoon: { ...typography.storeCaption, marginBottom: spacing.sm, color: darkColors.warning },
   paymentOptions: { gap: spacing.xxs },

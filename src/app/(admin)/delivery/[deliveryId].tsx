@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, TextInput, View } from "react-native";
 import { Button } from "../../../components/ui/Button";
 import { AdminBack, AdminCard, AdminError, AdminLabel, AdminLoading, AdminPage, AdminSection, AdminValue, dateLabel, humanize, money } from "../../../components/admin/AdminUI";
-import { adminErrorMessage, assignAdminDelivery, fetchAdminDelivery, fetchAdminRiders, recordLegacyAdminDeliveryPayout, resolveAdminDelivery, type AdminDelivery, type AdminRider } from "../../../features/admin/api";
+import { adminErrorMessage, assignAdminDelivery, fetchAdminDelivery, fetchAdminDeliveryTracking, fetchAdminRiders, recordLegacyAdminDeliveryPayout, resolveAdminDelivery, type AdminDelivery, type AdminRider } from "../../../features/admin/api";
+import type { DeliveryTracking } from "../../../features/orders/api";
 import { darkColors, spacing, radius, typography } from "../../../theme";
 
 export default function AdminDeliveryDetails() {
@@ -22,7 +23,10 @@ export default function AdminDeliveryDetails() {
   const [selectedRiderId, setSelectedRiderId] = useState("");
   const [handoffConfirmed, setHandoffConfirmed] = useState(false);
   const [restock, setRestock] = useState(false);
+  const [buyerContactConfirmed, setBuyerContactConfirmed] = useState(false);
   const [legacyPayoutKobo, setLegacyPayoutKobo] = useState("");
+  const [tracking, setTracking] = useState<DeliveryTracking | null>(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -32,6 +36,7 @@ export default function AdminDeliveryDetails() {
       if (!token) throw new Error("Sign in again.");
       const [current, availableRiders] = await Promise.all([fetchAdminDelivery(token, deliveryId), fetchAdminRiders(token, "approved")]);
       setDelivery(current);
+      setBuyerContactConfirmed(Boolean(current.buyerContactedAt));
       if (current.legacyRiderPayoutKobo !== null && current.legacyRiderPayoutKobo !== undefined) setLegacyPayoutKobo(String(current.legacyRiderPayoutKobo));
       setRiders(availableRiders.filter((candidate) => !candidate.isSuspended && !candidate.hasActiveDelivery && (candidate.isOnline || candidate.id === current.failureRiderUserId)));
       setFaultCategory((current.resolvedFaultCategory || current.failureCategory || "unclassified") as "customer" | "rider" | "store" | "unclassified");
@@ -40,6 +45,8 @@ export default function AdminDeliveryDetails() {
     } catch (e) { setError(adminErrorMessage(e)); }
     finally { setLoading(false); }
   }, [deliveryId, getToken]);
+
+  const loadTracking = async () => { setTrackingLoading(true); try { const token = await getToken(); if (!token) throw new Error("Sign in again."); setTracking(await fetchAdminDeliveryTracking(token, deliveryId)); } catch (e) { setError(adminErrorMessage(e)); } finally { setTrackingLoading(false); } };
 
   useEffect(() => { const task = setTimeout(() => void load(), 0); return () => clearTimeout(task); }, [load]);
 
@@ -62,6 +69,7 @@ export default function AdminDeliveryDetails() {
     const selectedRider = riders.find((rider) => rider.id === selectedRiderId);
     const handoffRequired = Boolean(delivery?.pickedUpAt && selectedRiderId && selectedRiderId !== delivery.failureRiderUserId);
     if (handoffRequired && !handoffConfirmed) { setError("Confirm the goods handoff to the replacement rider."); return; }
+    if (delivery?.buyerContactRequired && !delivery.buyerContactedAt && !buyerContactConfirmed) { setError("Contact the buyer before classifying this recipient delivery issue, then confirm it below."); return; }
     const message = action === "redeliver"
       ? `Redeliver ${delivery?.subOrderNumber} with ${selectedRider?.firstName || "the selected rider"}? Any payout will follow the rider owed under the fault category.`
       : action === "override" ? "Post compensating entries for this override? Existing ledger entries will not be edited."
@@ -80,7 +88,7 @@ export default function AdminDeliveryDetails() {
       const result = await resolveAdminDelivery(token, deliveryId, action, {
         faultCategory, note: resolutionNote.trim(),
         ...((action === "redeliver" || (action === "override" && delivery?.resolutionAction === "redeliver")) ? { riderUserId: selectedRiderId } : {}),
-        handoffConfirmed, restock,
+        handoffConfirmed, restock, buyerContactConfirmed,
       });
       Alert.alert("Delivery updated", result.refundAmountKobo > 0 ? `Refund obligation recorded: ${money(result.refundAmountKobo)}.` : "The delivery resolution was recorded.");
       await load();
@@ -118,11 +126,18 @@ export default function AdminDeliveryDetails() {
         <AdminLabel>{delivery.storeName} · {delivery.subOrderNumber}</AdminLabel>
         <AdminLabel>Dispatch round: {delivery.dispatchRound ?? 0}</AdminLabel>
         <AdminLabel>Customer: {delivery.destination?.fullName} · {delivery.destination?.phone}</AdminLabel>
+        {delivery.orderingForSomeoneElse ? <AdminLabel>Recipient: {delivery.destination?.fullName} · Ordered by: {delivery.orderedByName || "Buyer"}</AdminLabel> : null}
         <AdminValue>{delivery.destination?.address}</AdminValue>
         {delivery.rider ? <AdminValue>Assigned rider: {delivery.rider.firstName} {delivery.rider.lastName} · {delivery.rider.phone}</AdminValue> : <AdminValue>No assigned rider</AdminValue>}
         {delivery.failureReason ? <AdminLabel>Failure report: {delivery.failureReason}</AdminLabel> : null}
         {delivery.proofVerifiedAt ? <AdminLabel>Proof of delivery: customer code verified {dateLabel(delivery.proofVerifiedAt)}</AdminLabel> : null}
         {delivery.deliveryNotes ? <AdminLabel>Rider notes: {delivery.deliveryNotes}</AdminLabel> : null}
+      </AdminCard>
+
+      <AdminSection title="Live rider location" />
+      <AdminCard>
+        {tracking?.available && tracking.position ? <><AdminLabel>{tracking.approximate ? "Approximate route" : "Live location"} · ETA {tracking.etaSeconds ? `${Math.max(1, Math.round(tracking.etaSeconds / 60))} min` : "updating"}</AdminLabel><AdminLabel>Coordinates {tracking.position.latitude.toFixed(5)}, {tracking.position.longitude.toFixed(5)}</AdminLabel></> : <AdminLabel>{tracking ? "Live location is not available right now." : "Load a fresh tracking snapshot for this delivery."}</AdminLabel>}
+        <Button title={trackingLoading ? "Loading location…" : "Refresh tracking"} onPress={() => void loadTracking()} loading={trackingLoading} />
       </AdminCard>
 
       {["delivered", "cancelled"].includes(delivery.status) && delivery.attentionReason === "legacy_payout_snapshot_missing" && !delivery.legacyPayoutRecordedAt ? <>
@@ -143,6 +158,8 @@ export default function AdminDeliveryDetails() {
         <AdminLabel>Responded: {offer.respondedAt ? dateLabel(offer.respondedAt) : "No response"}</AdminLabel>
         {offer.responseReason ? <AdminLabel>Outcome: {offer.responseReason}</AdminLabel> : null}
       </AdminCard>) : <AdminCard><AdminLabel>No rider offers recorded.</AdminLabel></AdminCard>}
+
+      {delivery.buyerContactRequired ? <AdminCard><AdminLabel>{delivery.buyerContactedAt ? `Buyer contact recorded ${dateLabel(delivery.buyerContactedAt)}.` : "Contact the buyer before classifying this recipient's unreachable-delivery report."}</AdminLabel>{!delivery.buyerContactedAt ? <Pressable onPress={() => setBuyerContactConfirmed((value) => !value)}><AdminLabel>{buyerContactConfirmed ? "☑" : "□"} I contacted the buyer before deciding this case.</AdminLabel></Pressable> : null}</AdminCard> : null}
 
       {(delivery.status === "failed" || ["awaiting_assignment", "assigned", "accepted", "arrived_at_pickup"].includes(delivery.status) || Boolean(delivery.resolutionAction)) ? <>
         <AdminSection title={delivery.resolutionAction ? "Delivery resolution" : "Resolve delivery"} />

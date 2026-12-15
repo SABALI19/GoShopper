@@ -2,12 +2,13 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import MapView, { Marker, Polyline } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "../../../components/ui/Icon";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { apiBaseUrl } from "../../../features/api/client";
-import { cancelCustomerOrder, fetchCustomerOrder, getOrderErrorMessage, issueCustomerDeliveryCode, submitCustomerActionDecision, type CustomerOrder } from "../../../features/orders/api";
+import { cancelCustomerOrder, createCustomerTrackingLink, fetchCustomerDeliveryTracking, fetchCustomerOrder, getOrderErrorMessage, issueCustomerDeliveryCode, submitCustomerActionDecision, type CustomerOrder, type DeliveryTracking } from "../../../features/orders/api";
 import { getStoreById } from "../../../features/stores/data";
 import { darkColors, radius, spacing, typography } from "../../../theme";
 
@@ -23,6 +24,7 @@ export default function CustomerOrderDetailsScreen() {
   const [deliveryCode, setDeliveryCode] = useState<Record<string, string>>({});
   const [requestingDeliveryCode, setRequestingDeliveryCode] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
+  const [trackingByDelivery, setTrackingByDelivery] = useState<Record<string, DeliveryTracking>>({});
 
   useEffect(() => {
     const updateTime = () => setCurrentTime(Date.now());
@@ -68,10 +70,35 @@ export default function CustomerOrderDetailsScreen() {
   const requestDeliveryCode = async (deliveryId: string) => {
     if (!order) return;
     setRequestingDeliveryCode(deliveryId); setError("");
-    try { const token = await getToken(); if (!token) throw new Error("Sign in again to continue."); const result = await issueCustomerDeliveryCode(token, order.orderNumber, deliveryId); setDeliveryCode((current) => ({ ...current, [deliveryId]: result.code })); }
+    try { const token = await getToken(); if (!token) throw new Error("Sign in again to continue."); const result = await issueCustomerDeliveryCode(token, order.orderNumber, deliveryId); setDeliveryCode((current) => ({ ...current, [deliveryId]: result.code })); await Share.share({ message: `Your Go-Shopper delivery code is ${result.code}. It expires in 15 minutes.` }); }
     catch (codeError) { setError(getOrderErrorMessage(codeError)); }
     finally { setRequestingDeliveryCode(null); }
   };
+
+  const shareTrackingLink = async (deliveryId: string) => {
+    if (!order) return;
+    try { const token = await getToken(); if (!token) throw new Error("Sign in again to continue."); const { url } = await createCustomerTrackingLink(token, order.orderNumber, deliveryId); await Share.share({ message: `Track this Go-Shopper delivery: ${url}` }); }
+    catch (shareError) { setError(getOrderErrorMessage(shareError)); }
+  };
+
+  useEffect(() => {
+    if (!order || !isSignedIn || !apiBaseUrl) return;
+    const active = order.subOrders.flatMap((sub) => sub.delivery && ["accepted", "arrived_at_pickup", "picked_up", "in_transit"].includes(sub.delivery.status) ? [{ orderNumber: order.orderNumber, deliveryId: sub.delivery.id }] : []);
+    if (!active.length) return;
+    let mounted = true;
+    const refresh = async () => {
+      const token = await getToken();
+      if (!token || !mounted) return;
+      const results = await Promise.all(active.map(async ({ orderNumber, deliveryId }) => {
+        try { return [deliveryId, await fetchCustomerDeliveryTracking(token, orderNumber, deliveryId)] as const; }
+        catch { return [deliveryId, { available: false, reason: "tracking_request_failed" } as DeliveryTracking] as const; }
+      }));
+      if (mounted) setTrackingByDelivery((current) => ({ ...current, ...Object.fromEntries(results) }));
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 8_000);
+    return () => { mounted = false; clearInterval(timer); };
+  }, [getToken, isSignedIn, order]);
 
   const cancelOrder = async () => {
     if (!order) return;
@@ -177,6 +204,24 @@ export default function CustomerOrderDetailsScreen() {
                 <Text style={styles.deliveryText}>Pickup: {subOrder.delivery.storeName}</Text>
                 {subOrder.delivery.rider ? <Text style={styles.deliveryText}>Rider: {[subOrder.delivery.rider.firstName, subOrder.delivery.rider.lastName].filter(Boolean).join(" ")}{subOrder.delivery.rider.phone ? ` · ${subOrder.delivery.rider.phone}` : ""}</Text> : null}
                 {subOrder.delivery.status === "failed" ? <Text style={styles.unavailableText}>Delivery issue: {subOrder.delivery.failureReason || "Contact support for help."}</Text> : null}
+                {subOrder.delivery.orderingForSomeoneElse ? <Text style={styles.deliveryText}>Recipient: {order.delivery?.fullName || "Recipient"} · Ordered by: {subOrder.delivery.orderedByName || "You"}</Text> : null}
+                {trackingByDelivery[subOrder.delivery.id]?.available ? <View style={styles.trackingCard}>
+                  <Text style={styles.deliveryTitle}>Live delivery tracking{trackingByDelivery[subOrder.delivery.id]?.approximate ? " · Approximate" : ""}</Text>
+                  <Text style={styles.deliveryText}>Estimated {formatDuration(trackingByDelivery[subOrder.delivery.id]?.etaSeconds)}</Text>
+                  <Text style={styles.trackingFreshness}>Rider location updated {formatDate(trackingByDelivery[subOrder.delivery.id]?.freshnessTimestamp || "")}</Text>
+                  {trackingByDelivery[subOrder.delivery.id]?.position ? <MapView
+                    style={styles.trackingMap}
+                    initialRegion={{ latitude: trackingByDelivery[subOrder.delivery.id]!.position!.latitude, longitude: trackingByDelivery[subOrder.delivery.id]!.position!.longitude, latitudeDelta: 0.08, longitudeDelta: 0.08 }}
+                    region={{ latitude: trackingByDelivery[subOrder.delivery.id]!.position!.latitude, longitude: trackingByDelivery[subOrder.delivery.id]!.position!.longitude, latitudeDelta: 0.08, longitudeDelta: 0.08 }}
+                    scrollEnabled={false} zoomEnabled={false}>
+                    <Marker coordinate={{ latitude: trackingByDelivery[subOrder.delivery.id]!.position!.latitude, longitude: trackingByDelivery[subOrder.delivery.id]!.position!.longitude }} title="Rider location" />
+                    {decodePolyline(trackingByDelivery[subOrder.delivery.id]?.routePolyline).length > 1 ? <Polyline coordinates={decodePolyline(trackingByDelivery[subOrder.delivery.id]?.routePolyline)} strokeWidth={4} strokeColor={darkColors.primary} /> : null}
+                  </MapView> : null}
+                  <Pressable accessibilityRole="button" onPress={() => void shareTrackingLink(subOrder.delivery!.id)} style={styles.proceedButton}><Text style={styles.proceedText}>Share tracking link</Text></Pressable>
+                </View> : trackingByDelivery[subOrder.delivery.id] ? <View accessibilityRole="text" style={styles.trackingUnavailable}>
+                  <Text style={styles.trackingUnavailableText}>{trackingUnavailableMessage(trackingByDelivery[subOrder.delivery.id]!)}</Text>
+                  {trackingByDelivery[subOrder.delivery.id]?.freshnessTimestamp ? <Text style={styles.trackingFreshness}>Last rider location {formatDate(trackingByDelivery[subOrder.delivery.id]?.freshnessTimestamp || "")}</Text> : null}
+                </View> : null}
                 {subOrder.delivery.history?.map((event, index) => <Text key={`${event.action}-${index}`} style={styles.deliveryText}>{humanize(event.action)} · {formatDate(event.createdAt)}</Text>)}
                 {subOrder.delivery.status === "in_transit" ? <Pressable accessibilityRole="button" disabled={requestingDeliveryCode === subOrder.delivery.id} onPress={() => void requestDeliveryCode(subOrder.delivery!.id)} style={[styles.proceedButton, requestingDeliveryCode === subOrder.delivery.id && styles.disabled]}>{requestingDeliveryCode === subOrder.delivery.id ? <ActivityIndicator color={darkColors.white} /> : <Text style={styles.proceedText}>{deliveryCode[subOrder.delivery.id] ? `Delivery code: ${deliveryCode[subOrder.delivery.id]}` : "Get delivery code"}</Text>}</Pressable> : null}
               </View> : null}
@@ -234,6 +279,29 @@ function SummaryRow({ label, value, strong }: { label: string; value: string; st
 function formatDate(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }); }
 function formatNaira(amountKobo: number) { return `₦${(amountKobo / 100).toLocaleString("en-NG")}`; }
 function humanize(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
+function formatDuration(seconds?: number) { return Number.isSafeInteger(seconds) ? `${Math.max(1, Math.round((seconds || 0) / 60))} min` : "updating"; }
+function trackingUnavailableMessage(tracking: DeliveryTracking) {
+  if (tracking.reason === "position_stale") return "The rider location is stale. Waiting for a fresh update.";
+  if (tracking.reason === "destination_missing") return "Live tracking is unavailable because the delivery pin is missing.";
+  if (tracking.reason === "tracking_disabled") return "Live tracking is unavailable right now.";
+  if (tracking.reason === "tracking_not_active") return "Live tracking will appear after the rider accepts the delivery.";
+  return "We could not refresh live tracking. We will try again.";
+}
+function decodePolyline(value?: string) {
+  if (!value) return [] as { latitude: number; longitude: number }[];
+  const points: { latitude: number; longitude: number }[] = [];
+  let index = 0; let latitude = 0; let longitude = 0;
+  while (index < value.length) {
+    let result = 0; let shift = 0; let byte = 0;
+    do { byte = value.charCodeAt(index++) - 63; result |= (byte & 0x1f) << shift; shift += 5; } while (byte >= 0x20 && index < value.length);
+    latitude += result & 1 ? ~(result >> 1) : result >> 1;
+    result = 0; shift = 0;
+    do { byte = value.charCodeAt(index++) - 63; result |= (byte & 0x1f) << shift; shift += 5; } while (byte >= 0x20 && index < value.length);
+    longitude += result & 1 ? ~(result >> 1) : result >> 1;
+    points.push({ latitude: latitude / 1e5, longitude: longitude / 1e5 });
+  }
+  return points;
+}
 function paymentLabel(order: CustomerOrder) { if (order.paymentStatus === "needs_review") return "Needs review"; if (order.paymentStatus === "paid") return "Paid"; if (order.reservationStatus === "released" || (order.reservationExpiresAt && Date.parse(order.reservationExpiresAt) <= Date.now())) return "Expired, not paid"; return "Awaiting payment"; }
 
 const styles = StyleSheet.create({
@@ -283,6 +351,11 @@ const styles = StyleSheet.create({
   refundRow: { paddingVertical: spacing.xs, borderBottomWidth: 1, borderColor: darkColors.border },
   storeTotals: { marginTop: spacing.xs, padding: spacing.xs, borderRadius: radius.sm, backgroundColor: darkColors.inputSurface },
   deliveryCard: { marginTop: spacing.sm, padding: spacing.sm, borderRadius: radius.sm, backgroundColor: darkColors.inputSurface },
+  trackingCard: { marginTop: spacing.sm, padding: spacing.sm, borderRadius: radius.md, backgroundColor: darkColors.storeSurface },
+  trackingUnavailable: { marginTop: spacing.sm, padding: spacing.sm, borderRadius: radius.md, backgroundColor: darkColors.inputSurface },
+  trackingUnavailableText: { ...typography.storeCaption, color: darkColors.mutedText },
+  trackingFreshness: { ...typography.storeCaption, marginTop: spacing.xxs, color: darkColors.mutedText },
+  trackingMap: { height: 180, marginTop: spacing.sm, borderRadius: radius.md },
   deliveryTitle: { ...typography.storeBody, color: darkColors.primary },
   deliveryText: { ...typography.storeCaption, marginTop: spacing.xxs, color: darkColors.white },
   totalRow: { minHeight: spacing.lg, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },

@@ -75,6 +75,7 @@ export type CustomerDelivery = {
   id: string; status: string; storeName: string; assignedAt?: string | null; acceptedAt?: string | null;
   arrivedAt?: string | null; pickedUpAt?: string | null; dispatchedAt?: string | null;
   deliveredAt?: string | null; failedAt?: string | null; failureReason?: string;
+  orderingForSomeoneElse?: boolean; orderedByName?: string; destinationLocation?: { type: "Point"; coordinates: [number, number] } | null;
   rider?: { firstName: string; lastName: string; phone: string } | null;
   history?: { action: string; fromStatus: string; toStatus: string; reason?: string; createdAt: string }[];
 };
@@ -107,7 +108,8 @@ export type RefundObligation = {
 export type CustomerOrder = {
   id: string;
   orderNumber: string;
-  delivery?: { fullName: string; address: string; phone: string };
+  delivery?: { fullName: string; address: string; phone: string; location?: { type: "Point"; coordinates: [number, number] } };
+  orderingForSomeoneElse?: boolean;
   merchandiseSubtotalKobo: number;
   deliveryFeeKobo: number;
   serviceFeeKobo: number;
@@ -146,7 +148,8 @@ export async function fetchCustomerPaymentStatus(token: string, orderReference: 
 export type OrderRequest = {
   items: CheckoutItemInput[];
   quoteToken: string;
-  delivery: { fullName: string; address: string; phone: string };
+  delivery: { fullName: string; address: string; phone: string; location?: { type: "Point"; coordinates: [number, number] } };
+  orderingForSomeoneElse?: boolean;
 };
 
 export type OrderListPage = {
@@ -156,11 +159,11 @@ export type OrderListPage = {
   total: number;
 };
 
-export async function requestCheckoutQuote(token: string, items: CheckoutItemInput[]) {
+export async function requestCheckoutQuote(token: string, items: CheckoutItemInput[], context?: { delivery: OrderRequest["delivery"]; orderingForSomeoneElse: boolean }) {
   const response = await apiRequest<{ quote: CheckoutQuote }>("/api/checkout/quote", {
     token,
     method: "POST",
-    body: { items },
+    body: { items, ...(context || {}) },
   });
   return response.quote;
 }
@@ -185,6 +188,27 @@ export async function fetchCustomerOrder(token: string, orderId: string) {
 
 export async function issueCustomerDeliveryCode(token: string, orderId: string, deliveryId: string) {
   return apiRequest<{ code: string; expiresAt: string }>(`/api/orders/${encodeURIComponent(orderId)}/deliveries/${encodeURIComponent(deliveryId)}/code`, { token, method: "POST", body: {} });
+}
+
+export async function createCustomerTrackingLink(token: string, orderId: string, deliveryId: string) {
+  return apiRequest<{ url: string }>(`/api/orders/${encodeURIComponent(orderId)}/deliveries/${encodeURIComponent(deliveryId)}/tracking-link`, { token, method: "POST", body: {} });
+}
+
+export async function revokeCustomerTrackingLink(token: string, orderId: string, deliveryId: string) {
+  return apiRequest<{ revoked: boolean }>(`/api/orders/${encodeURIComponent(orderId)}/deliveries/${encodeURIComponent(deliveryId)}/tracking-link`, { token, method: "DELETE", body: {} });
+}
+
+export type DeliveryTracking = {
+  available: boolean; reason?: string; position?: { latitude: number; longitude: number; heading?: number };
+  routePolyline?: string; etaSeconds?: number; approximate?: boolean; status?: string; freshnessTimestamp?: string;
+};
+
+export async function fetchCustomerDeliveryTracking(token: string, orderId: string, deliveryId: string) {
+  return (await apiRequest<{ tracking: DeliveryTracking }>(`/api/tracking/orders/${encodeURIComponent(orderId)}/deliveries/${encodeURIComponent(deliveryId)}`, { token })).tracking;
+}
+
+export async function fetchPublicDeliveryTracking(token: string) {
+  return (await apiRequest<{ tracking: DeliveryTracking }>("/api/tracking/share", { method: "POST", body: { token } })).tracking;
 }
 
 export async function cancelCustomerOrder(token: string, orderId: string) {

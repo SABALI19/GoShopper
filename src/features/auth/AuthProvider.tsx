@@ -48,6 +48,10 @@ export async function refreshMobileSession() {
   return refreshPromise;
 }
 
+export async function getBackgroundAccessToken() {
+  return tokenIsFresh(accessToken) ? accessToken : refreshMobileSession();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoaded, setLoaded] = useState(false);
   const [user, setUser] = useState<AppUser | null>(null);
@@ -69,8 +73,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const forgotPassword = useCallback(async (email: string) => { await request("/password/forgot", "POST", { email }); }, []);
   const resetPassword = useCallback(async (token: string, password: string) => { await request("/password/reset", "POST", { token, password }); }, []);
-  const signOut = useCallback(async () => { try { const token = await getToken(); if (token) await request("/logout", "POST", {}, token); } finally { accessToken = null; setUser(null); await deleteCredential(ACCESS_KEY); await deleteCredential(REFRESH_KEY); queryClient.clear(); } }, [getToken]);
-  const signOutAll = useCallback(async () => { try { const token = await getToken(); if (token) await request("/logout-all", "POST", {}, token); } finally { accessToken = null; setUser(null); await deleteCredential(ACCESS_KEY); await deleteCredential(REFRESH_KEY); queryClient.clear(); } }, [getToken]);
+  const stopBackgroundLocation = useCallback(async () => { await import("../rider/useRiderDispatchPresence").then(({ stopRiderBackgroundTracking }) => stopRiderBackgroundTracking()).catch(() => undefined); }, []);
+  const signOut = useCallback(async () => { try { const token = await getToken(); if (token) await request("/logout", "POST", {}, token); } finally { await stopBackgroundLocation(); accessToken = null; setUser(null); await deleteCredential(ACCESS_KEY); await deleteCredential(REFRESH_KEY); queryClient.clear(); } }, [getToken, stopBackgroundLocation]);
+  const signOutAll = useCallback(async () => { try { const token = await getToken(); if (token) await request("/logout-all", "POST", {}, token); } finally { await stopBackgroundLocation(); accessToken = null; setUser(null); await deleteCredential(ACCESS_KEY); await deleteCredential(REFRESH_KEY); queryClient.clear(); } }, [getToken, stopBackgroundLocation]);
   const updateUser = useCallback(async (data: { firstName: string; lastName: string }) => { const token = await getToken(); if (!token) throw new Error("Sign in again."); const result = await request<{ user: AppUser }>("/me", "PATCH", data, token); setUser(result.user); }, [getToken]);
   const value = useMemo(() => ({ isLoaded, isSignedIn: Boolean(user), user, getToken, signIn, register, forgotPassword, resetPassword, signOut, signOutAll, updateUser, updateAvatar, refreshUser }), [forgotPassword, getToken, isLoaded, refreshUser, register, resetPassword, signIn, signOut, signOutAll, updateAvatar, updateUser, user]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
