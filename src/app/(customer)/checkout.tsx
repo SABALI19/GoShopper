@@ -15,8 +15,9 @@ import {
   View,
   Switch,
 } from "react-native";
-import MapView, { Marker, type LatLng } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { DeliveryPinMap } from "../../components/maps/Maps";
+import type { MapCoordinate } from "../../components/maps/types";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import { RefreshableScrollView } from "../../components/ui/RefreshableScrollView";
 import { apiBaseUrl } from "../../features/api/client";
@@ -52,8 +53,8 @@ export default function CheckoutScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [orderingForSomeoneElse, setOrderingForSomeoneElse] = useState(false);
-  const [mapPin, setMapPin] = useState<LatLng | null>(null);
-  const [mapDraft, setMapDraft] = useState<LatLng>({ latitude: 6.5244, longitude: 3.3792 });
+  const [mapPin, setMapPin] = useState<MapCoordinate | null>(null);
+  const [mapDraft, setMapDraft] = useState<MapCoordinate>({ latitude: 6.5244, longitude: 3.3792 });
   const [mapVisible, setMapVisible] = useState(false);
   const [issues, setIssues] = useState<{ storeId?: string; productId?: string; message: string }[]>([]);
   const submitLock = useRef(false);
@@ -266,7 +267,7 @@ export default function CheckoutScreen() {
         </View>
       </KeyboardAvoidingView>
       <Modal visible={mapVisible} animationType="slide" onRequestClose={() => setMapVisible(false)}>
-        <SafeAreaView style={styles.mapModal} edges={["top", "bottom"]}><View style={styles.mapHeader}><Text style={styles.mapTitle}>Confirm destination</Text><Pressable onPress={() => setMapVisible(false)}><Text style={styles.mapClose}>Close</Text></Pressable></View><Text style={styles.mapHint}>Move the pin to the address you confirmed above.</Text><MapView style={styles.map} initialRegion={{ ...mapDraft, latitudeDelta: 0.025, longitudeDelta: 0.025 }} onPress={(event) => setMapDraft(event.nativeEvent.coordinate)} onRegionChangeComplete={(region) => setMapDraft({ latitude: region.latitude, longitude: region.longitude })}><Marker coordinate={mapDraft} draggable onDragEnd={(event) => setMapDraft(event.nativeEvent.coordinate)} /></MapView><Pressable onPress={() => { setMapPin(mapDraft); setMapVisible(false); }} style={styles.confirmPin}><Text style={styles.confirmPinText}>Confirm this pin</Text></Pressable></SafeAreaView>
+        <SafeAreaView style={styles.mapModal} edges={["top", "bottom"]}><View style={styles.mapHeader}><Text style={styles.mapTitle}>Confirm destination</Text><Pressable onPress={() => setMapVisible(false)}><Text style={styles.mapClose}>Close</Text></Pressable></View><Text style={styles.mapHint}>Move the pin to the address you confirmed above.</Text><DeliveryPinMap coordinate={mapDraft} onChange={setMapDraft} style={styles.map} /><Pressable onPress={() => { setMapPin(mapDraft); setMapVisible(false); }} style={styles.confirmPin}><Text style={styles.confirmPinText}>Confirm this pin</Text></Pressable></SafeAreaView>
       </Modal>
     </SafeAreaView>
   );

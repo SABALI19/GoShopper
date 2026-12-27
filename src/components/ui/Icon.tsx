@@ -35,7 +35,12 @@ export type IconName =
   | "bank"
   | "cash"
   | "eye"
-  | "eyeOff";
+  | "eyeOff"
+  | "dashboard"
+  | "application"
+  | "receipt"
+  | "bike"
+  | "more";
 
 type IconProps = {
   name: IconName;
@@ -79,9 +84,14 @@ const paths: Record<IconName, string> = {
   cash: "M3 6h18v12H3zM7 10h.01M17 14h.01M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
   eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Zm10 3.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
   eyeOff: "m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a16 16 0 0 1-3.2 4.1M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1 0 2-.2 2.9-.5",
+  dashboard: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z",
+  application: "M6 3h12a1 1 0 0 1 1 1v16H5V4a1 1 0 0 1 1-1Zm3 5h6M9 12h6M9 16h4",
+  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6M9 12h6M9 15h4",
+  bike: "M5.5 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm13 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.5 7h3l2 5h-5l-3 3m5-3 3 3m-1-8h2l2 3m-3-7h.01",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
 };
 
-export function Icon({ name, size, color }: IconProps) {
+export function Icon({ name, size, color, strokeWidth }: IconProps & { strokeWidth?: number }) {
   const filled = name === "home" || name === "profile";
 
   return (
@@ -90,7 +100,7 @@ export function Icon({ name, size, color }: IconProps) {
         d={paths[name]}
         fill={filled ? color : "none"}
         stroke={color}
-        strokeWidth={filled ? 1.4 : 1.7}
+        strokeWidth={strokeWidth ?? (filled ? 1.4 : 1.7)}
         strokeLinecap="round"
         strokeLinejoin="round"
       />

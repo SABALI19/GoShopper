@@ -3,8 +3,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, Share, StyleSheet, Text, View } from "react-native";
-import MapView, { Marker, Polyline } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { RiderTrackingMap } from "../../../components/maps/Maps";
 import { Icon } from "../../../components/ui/Icon";
 import { RefreshableScrollView } from "../../../components/ui/RefreshableScrollView";
 import { apiBaseUrl } from "../../../features/api/client";
@@ -209,14 +209,7 @@ export default function CustomerOrderDetailsScreen() {
                   <Text style={styles.deliveryTitle}>Live delivery tracking{trackingByDelivery[subOrder.delivery.id]?.approximate ? " · Approximate" : ""}</Text>
                   <Text style={styles.deliveryText}>Estimated {formatDuration(trackingByDelivery[subOrder.delivery.id]?.etaSeconds)}</Text>
                   <Text style={styles.trackingFreshness}>Rider location updated {formatDate(trackingByDelivery[subOrder.delivery.id]?.freshnessTimestamp || "")}</Text>
-                  {trackingByDelivery[subOrder.delivery.id]?.position ? <MapView
-                    style={styles.trackingMap}
-                    initialRegion={{ latitude: trackingByDelivery[subOrder.delivery.id]!.position!.latitude, longitude: trackingByDelivery[subOrder.delivery.id]!.position!.longitude, latitudeDelta: 0.08, longitudeDelta: 0.08 }}
-                    region={{ latitude: trackingByDelivery[subOrder.delivery.id]!.position!.latitude, longitude: trackingByDelivery[subOrder.delivery.id]!.position!.longitude, latitudeDelta: 0.08, longitudeDelta: 0.08 }}
-                    scrollEnabled={false} zoomEnabled={false}>
-                    <Marker coordinate={{ latitude: trackingByDelivery[subOrder.delivery.id]!.position!.latitude, longitude: trackingByDelivery[subOrder.delivery.id]!.position!.longitude }} title="Rider location" />
-                    {decodePolyline(trackingByDelivery[subOrder.delivery.id]?.routePolyline).length > 1 ? <Polyline coordinates={decodePolyline(trackingByDelivery[subOrder.delivery.id]?.routePolyline)} strokeWidth={4} strokeColor={darkColors.primary} /> : null}
-                  </MapView> : null}
+                  {trackingByDelivery[subOrder.delivery.id]?.position ? <RiderTrackingMap coordinate={trackingByDelivery[subOrder.delivery.id]!.position!} route={decodePolyline(trackingByDelivery[subOrder.delivery.id]?.routePolyline)} style={styles.trackingMap} /> : null}
                   <Pressable accessibilityRole="button" onPress={() => void shareTrackingLink(subOrder.delivery!.id)} style={styles.proceedButton}><Text style={styles.proceedText}>Share tracking link</Text></Pressable>
                 </View> : trackingByDelivery[subOrder.delivery.id] ? <View accessibilityRole="text" style={styles.trackingUnavailable}>
                   <Text style={styles.trackingUnavailableText}>{trackingUnavailableMessage(trackingByDelivery[subOrder.delivery.id]!)}</Text>

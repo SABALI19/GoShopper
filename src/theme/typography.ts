@@ -77,6 +77,12 @@ export const typography = {
     lineHeight: 14,
     fontWeight: "400" as const,
   },
+  adminTabLabel: {
+    fontFamily: "Poppins_500Medium",
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "500" as const,
+  },
   storeTitle: {
     fontFamily: "Poppins_700Bold",
     fontSize: 24,

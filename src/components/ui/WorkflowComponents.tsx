@@ -17,12 +17,12 @@ export function ListCard({ children, onPress, right }: { children: ReactNode; on
   return onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => pressed ? styles.pressed : undefined}>{content}</Pressable> : content;
 }
 
-export function StatusChip({ label, tone = "neutral" }: { label: string; tone?: "success" | "warning" | "error" | "neutral" }) {
-  return <View style={[styles.chip, chipStyles[tone]]}><Text style={styles.chipText}>{label}</Text></View>;
+export function StatusChip({ label, tone = "neutral", variant = "default" }: { label: string; tone?: "success" | "warning" | "error" | "neutral" | "pending" | "info" | "applicationWarning"; variant?: "default" | "application" }) {
+  return <View style={[styles.chip, variant === "application" && styles.applicationChip, chipStyles[tone]]}><Text style={[styles.chipText, variant === "application" && styles.applicationChipText, variant === "application" && chipTextStyles[tone]]}>{label}</Text></View>;
 }
 
-export function SkeletonCard({ lines = 3 }: { lines?: number }) {
-  return <View accessibilityLabel="Loading" style={styles.skeletonCard}><View style={styles.skeletonTitle} />{Array.from({ length: lines }, (_, index) => <View key={index} style={[styles.skeletonLine, index === lines - 1 && styles.skeletonShort]} />)}</View>;
+export function SkeletonCard({ lines = 3, variant = "default" }: { lines?: number; variant?: "default" | "application" }) {
+  return <View accessibilityLabel="Loading" style={[styles.skeletonCard, variant === "application" && styles.applicationSkeleton]}><View style={styles.skeletonTitle} />{Array.from({ length: lines }, (_, index) => <View key={index} style={[styles.skeletonLine, index === lines - 1 && styles.skeletonShort]} />)}</View>;
 }
 
 export function BottomSheet({ visible, title, onClose, children, style }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -47,8 +47,11 @@ const styles = StyleSheet.create({
   listContent: { flex: 1, gap: spacing.xxs },
   pressed: { opacity: 0.78 },
   chip: { alignSelf: "flex-start", paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs, borderRadius: radius.round },
+  applicationChip: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xxs, borderWidth: 1 },
+  applicationChipText: { ...typography.adminTabLabel },
   chipText: { ...typography.tabLabel, color: darkColors.white },
   skeletonCard: { padding: spacing.md, borderRadius: radius.card, backgroundColor: darkColors.storeSurface, gap: spacing.sm },
+  applicationSkeleton: { height: spacing.metricCardHeight, justifyContent: "center" },
   skeletonTitle: { width: "48%", height: spacing.sm, borderRadius: radius.progress, backgroundColor: darkColors.border },
   skeletonLine: { width: "100%", height: spacing.sm, borderRadius: radius.progress, backgroundColor: darkColors.border },
   skeletonShort: { width: "62%" },
@@ -66,4 +69,17 @@ const chipStyles = StyleSheet.create({
   warning: { backgroundColor: darkColors.warningSurface },
   error: { backgroundColor: darkColors.errorSurface },
   neutral: { backgroundColor: darkColors.darkTint },
+  pending: { backgroundColor: darkColors.surface, borderWidth: 1, borderColor: darkColors.primary },
+  info: { backgroundColor: darkColors.infoSurface, borderWidth: 1, borderColor: darkColors.info },
+  applicationWarning: { backgroundColor: darkColors.surface, borderWidth: 1, borderColor: darkColors.warning },
+});
+
+const chipTextStyles = StyleSheet.create({
+  success: { color: darkColors.success },
+  warning: { color: darkColors.warning },
+  error: { color: darkColors.error },
+  neutral: { color: darkColors.white },
+  pending: { color: darkColors.primaryText },
+  info: { color: darkColors.info },
+  applicationWarning: { color: darkColors.warning },
 });

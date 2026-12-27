@@ -1,5 +1,7 @@
 const brand = {
   primary: "#EC5B13",
+  primaryText: "#FF8C5D",
+  primaryContainer: "#370E00",
   primaryTint: "#FFF0E9",
   primaryShade: "#C8470A",
   dark: "#181411",
@@ -17,6 +19,8 @@ const brand = {
   brandHeaderBorder: "rgba(255, 255, 255, 0.14)",
   overlay: "rgba(0, 0, 0, 0.68)",
   successSurface: "#173C2D",
+  info: "#4D8EFF",
+  infoSurface: "#002E6A",
   warningSurface: "#5A321C",
   errorSurface: "#512523",
   tabInactive: "#D6D6D6",
